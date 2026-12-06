@@ -27,6 +27,10 @@
          normalmente — é só o valor padrão de build local. -->
     <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- v0.28 (abertura 5 s → 3 s): no pacote Windows o código já vai pré-compilado (ReadyToRun),
+         então a abertura não espera o compilador JIT montar o Avalonia e as telas a cada início.
+         Só vale para o publish win-x64; build normal e Linux continuam iguais. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'win-x64'">true</PublishReadyToRun>
   </PropertyGroup>
   
     <!-- Ferramentas Windows (ffmpeg.exe, HidHide, PawnIO): sem a condição de TFM

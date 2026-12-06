@@ -237,45 +237,85 @@ public static class BatteryDiagnostics
     }
 
     private static Dictionary<int, TimeSpan> _threadCpuAtStart = new();
+    private static (int G0, int G2, long Bytes) _gcAtStart;
 
     /// <summary>
     /// CPU de cada thread do launcher agora (id do Windows → tempo). Direto no Windows
     /// (OpenThread + GetThreadTimes): pelo ProcessThread do .NET a lista saiu vazia na beta.79.
     /// </summary>
+    private static string _threadReadNote = "";
+
+    /// <summary>
+    /// Tempo de processador de cada thread do launcher (id do Windows → tempo). Lista as threads
+    /// pelo "retrato" do Windows (Toolhelp), sem passar pelo Process.Threads, e lê os tempos com
+    /// GetThreadTimes. Quando não sai nada, <see cref="_threadReadNote"/> diz por quê (vai no log).
+    /// </summary>
     private static Dictionary<int, TimeSpan> ReadThreadCpu()
     {
         var d = new Dictionary<int, TimeSpan>();
-        int[] ids;
-        try
+        var pid = (uint)Environment.ProcessId;
+        int listed = 0, opened = 0, lastError = 0;
+        var snap = CreateToolhelp32Snapshot(Th32csSnapThread, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1))
         {
-            using var me = Process.GetCurrentProcess();
-            ids = me.Threads.Cast<ProcessThread>().Select(t => { var id = t.Id; t.Dispose(); return id; }).ToArray();
-        }
-        catch (Exception ex)
-        {
-            if (!_threadErrorLogged) { _threadErrorLogged = true; DebugLog.Write($"[BATERIA] Não deu para listar as threads: {ex.Message}"); }
+            _threadReadNote = $"retrato das threads falhou (erro {Marshal.GetLastWin32Error()})";
             return d;
         }
-        foreach (var id in ids)
+        try
         {
-            var h = OpenThread(ThreadQueryLimitedInformation, false, (uint)id);
-            if (h == IntPtr.Zero) continue;
-            try
+            var entry = new THREADENTRY32 { dwSize = (uint)Marshal.SizeOf<THREADENTRY32>() };
+            var ok = Thread32First(snap, ref entry);
+            while (ok)
             {
-                if (GetThreadTimes(h, out _, out _, out var kernel, out var user))
-                    d[id] = TimeSpan.FromTicks(kernel + user);
+                if (entry.th32OwnerProcessID == pid)
+                {
+                    listed++;
+                    var h = OpenThread(ThreadQueryLimitedInformation, false, entry.th32ThreadID);
+                    if (h == IntPtr.Zero) lastError = Marshal.GetLastWin32Error();
+                    else
+                    {
+                        opened++;
+                        try
+                        {
+                            if (GetThreadTimes(h, out _, out _, out var kernel, out var user))
+                                d[(int)entry.th32ThreadID] = TimeSpan.FromTicks(kernel + user);
+                            else lastError = Marshal.GetLastWin32Error();
+                        }
+                        finally { CloseHandle(h); }
+                    }
+                }
+                entry.dwSize = (uint)Marshal.SizeOf<THREADENTRY32>();
+                ok = Thread32Next(snap, ref entry);
             }
-            finally { CloseHandle(h); }
         }
-        if (d.Count == 0 && !_threadErrorLogged)
-        {
-            _threadErrorLogged = true;
-            DebugLog.Write($"[BATERIA] Tempos das threads indisponíveis ({ids.Length} threads, erro {Marshal.GetLastWin32Error()}).");
-        }
+        finally { CloseHandle(snap); }
+        _threadReadNote = $"{listed} threads, {opened} abertas, {d.Count} com tempo{(lastError != 0 ? $", último erro {lastError}" : "")}";
         return d;
     }
 
-    private static bool _threadErrorLogged;
+    private const uint Th32csSnapThread = 0x00000004;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct THREADENTRY32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ThreadID;
+        public uint th32OwnerProcessID;
+        public int tpBasePri;
+        public int tpDeltaPri;
+        public uint dwFlags;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool Thread32First(IntPtr snapshot, ref THREADENTRY32 entry);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool Thread32Next(IntPtr snapshot, ref THREADENTRY32 entry);
+
     private const uint ThreadQueryLimitedInformation = 0x0800;
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -297,13 +337,20 @@ public static class BatteryDiagnostics
             .Take(6)
             .Select(x => $"{ThreadNames.Get(x.Id) ?? $"thread {x.Id}"} {x.Delta.TotalSeconds / (seconds * cores) * 100:0.00}%");
         _threadCpuAtStart = now;
-        return string.Join(", ", top);
+        var list = string.Join(", ", top);
+        // GC: muita alocação vira trabalho do coletor (aparece como tempo de thread sem nome).
+        var gcNow = (G0: GC.CollectionCount(0), G2: GC.CollectionCount(2), Bytes: GC.GetTotalAllocatedBytes());
+        var mins = Math.Max(seconds / 60.0, 0.01);
+        var gc = _gcAtStart.Bytes == 0 ? "" :
+            $"; memória alocada {(gcNow.Bytes - _gcAtStart.Bytes) / mins / 1048576.0:0.0} MB/min, coletas {(gcNow.G0 - _gcAtStart.G0) / mins:0}/min (completas {gcNow.G2 - _gcAtStart.G2})";
+        _gcAtStart = gcNow;
+        return (list.Length == 0 ? $"sem dados ({_threadReadNote})" : list) + gc;
     }
 
     private static void NoteForSummary(PowerSample s)
     {
         if (s.OnAc) { _summary.Clear(); _summaryStart = DateTime.MinValue; return; }
-        if (_summary.Count == 0) { _summaryStart = s.Utc; _threadCpuAtStart = ReadThreadCpu(); }
+        if (_summary.Count == 0) { _summaryStart = s.Utc; _threadCpuAtStart = ReadThreadCpu(); _gcAtStart = (GC.CollectionCount(0), GC.CollectionCount(2), GC.GetTotalAllocatedBytes()); }
         _summary.Add(s);
         if (s.Utc - _summaryStart < LogSummaryEvery) return;
         try
