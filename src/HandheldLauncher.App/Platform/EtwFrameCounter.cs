@@ -126,6 +126,31 @@ internal sealed class EtwFrameCounter : IDisposable
         }
     }
 
+    // v0.28: dois usuários (TDP inteligente e HUD do launcher). Liga com o primeiro e desliga
+    // quando o último sai — um não desliga a medição do outro.
+    private readonly HashSet<string> _owners = new(StringComparer.Ordinal);
+    private readonly object _ownersGate = new();
+
+    /// <summary>Liga a medição em nome de <paramref name="owner"/>. false = não deu.</summary>
+    public bool Acquire(string owner)
+    {
+        lock (_ownersGate)
+        {
+            _owners.Add(owner);
+            return Start();
+        }
+    }
+
+    /// <summary>Solta a medição de <paramref name="owner"/>; desliga se ninguém mais usa.</summary>
+    public void Release(string owner)
+    {
+        lock (_ownersGate)
+        {
+            if (!_owners.Remove(owner)) return;
+            if (_owners.Count == 0) Stop();
+        }
+    }
+
     public void Dispose() => Stop();
 
     // ===================================================================== sessão ETW
@@ -184,6 +209,7 @@ internal sealed class EtwFrameCounter : IDisposable
         var handle = _traceHandle;
         _thread = new Thread(() =>
         {
+            HandheldLauncher.App.Diagnostics.ThreadNames.RegisterCurrent("medição de FPS própria (ETW)");
             try
             {
                 var handles = new[] { handle };
@@ -249,6 +275,9 @@ internal sealed class EtwFrameCounter : IDisposable
     /// <summary>Chamado pelo Windows a cada evento (thread do ProcessTrace). Precisa ser rápido.</summary>
     private void OnEvent(IntPtr record)
     {
+        // v0.28: o custo de cada evento entra no diagnóstico de bateria (todas as chamadas DXGI de
+        // todos os programas passam por aqui — é o suspeito do uso alto do launcher com jogo)
+        using var __meter = HandheldLauncher.Core.Services.Power.ActivityMeter.Measure("medição de FPS própria (eventos)");
         try
         {
             // EVENT_RECORD.EventHeader: ProcessId @12, ProviderId @24, EventDescriptor.Id @40.

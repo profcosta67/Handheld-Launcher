@@ -3,6 +3,21 @@ namespace HandheldLauncher.Core.Models;
 public class AppSettings
 {
     public bool HwInfoDisabled { get; set; }
+
+    // v0.28 (bateria): o HWiNFO fica lendo sensores sem parar. Só é aberto com o HUD ligado
+    // (é dele que vêm os watts de CPU/GPU do HUD) e fechado 1 min depois do HUD desligar —
+    // só se foi o launcher que abriu. false = comportamento antigo (sempre aberto).
+    public bool HwInfoOnlyWithHud { get; set; } = true;
+
+    // v0.28 (bateria): leitor extra do controle durante o jogo que só anota no log o que vê
+    // (diagnóstico do L3+R3, não abre nada). Desligado por padrão; ligar só para investigar.
+    public bool LogXInputDuringGame { get; set; }
+
+    // v0.28 (pedido do usuário: tirar a dependência do RTSS): quem desenha o HUD.
+    // "auto" = o launcher desenha (janela por cima do jogo, FPS medido pelo launcher); jogo em
+    // tela cheia exclusiva usa o RTSS, se estiver instalado. "launcher" = sempre o launcher.
+    // "rtss" = como antes (só o RTSS).
+    public string HudRenderer { get; set; } = "auto";
       // 🟢 NOVO: Substitui o FreezeGameOnOverlay e o GameModeEnabled
     public bool IsolateControllerOnOverlay { get; set; } = true;
 
@@ -100,6 +115,16 @@ public class AppSettings
     public int TileSize { get; set; } = 1;
     public bool VerticalLayout { get; set; } = false;
     public bool Animations { get; set; } = true;
+
+    // v0.28 (bateria): fora da tomada as animações são desligadas sozinhas (voltam na tomada).
+    public bool ReduceAnimationsOnBattery { get; set; } = true;
+
+    /// <summary>
+    /// v0.28: com um jogo aberto, avisa na tela quando o carregador desconecta (e quando volta).
+    /// Caso real: o cabo soltou no meio do FC 27 a 35 W e a bateria foi de 67% a 33% em 23 min
+    /// sem o usuário perceber.
+    /// </summary>
+    public bool AlertChargerDuringGame { get; set; } = true;
     public bool SoundEffects { get; set; } = true;
     public int SoundTheme { get; set; } = 0;
     public int SoundVolume { get; set; } = 50;
@@ -112,6 +137,10 @@ public class AppSettings
     public List<string> XboxScanFolders { get; set; } = new();
     public string EdenExecutablePath { get; set; } = string.Empty;
     public List<string> EdenRomFolders { get; set; } = new();
+
+    // Ports (24/11): pastas-raiz com uma subpasta por jogo (ver PortsLibraryScanner). Vazio =
+    // procura sozinho em \Ports, \Emuladores\Ports etc. de cada disco.
+    public List<string> PortsFolders { get; set; } = new();
     // v0.16.2: padrão Handheld (tela cheia) — pedido do usuário. Só vale
     // pra quem ainda não tem essa chave salva (instalação nova); quem já
     // escolheu Desktop/Handheld mantém a escolha. AutoRestart continua

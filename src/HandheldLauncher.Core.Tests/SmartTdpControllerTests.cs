@@ -24,6 +24,55 @@ public class SmartTdpControllerTests
     }
 
     [Fact]
+    public void NeverCountsAsMetWhenTheRealTargetIsOutOfReach()
+    {
+        // Caso real (26/11, ZA com meta 70): o jogo fica em 20–30 FPS com qualquer potência.
+        // Nada disso pode virar valor aprendido para a meta de 70.
+        static double Game(int watts) => Math.Min(26.0, 26.0 * watts / 12);
+        var c = new SmartTdpController(70, 8, 35, 35);
+        for (var t = 0.0; t < 900; t += 2) c.OnSample(Game(c.Watts), t);
+        Assert.False(c.MetRealTarget);
+    }
+
+    [Fact]
+    public void V2NeverCountsAsMetOnTheWall()
+    {
+        static double Game(int watts) => Math.Min(26.0, 26.0 * watts / 12);
+        var c = new SmartTdpControllerV2(70, 8, 35, 35);
+        for (var t = 0.0; t < 900; t += 2) c.OnSample(Game(c.Watts), t);
+        Assert.True(c.TargetUnreachable);
+        Assert.False(c.MetRealTarget);
+    }
+
+    [Fact]
+    public void V2DoesNotDeclareWallWhileTheGameIsStillWarmingUp()
+    {
+        // Caso real (06/12, ZA): no primeiro minuto o jogo compila shaders e fica em ~18 FPS com
+        // qualquer potência; depois responde aos watts (30 FPS a partir de ~28 W).
+        static double Game(int watts, double t) => t < 50 ? 18 : Math.Min(30.0, 30.0 * watts / 28);
+        var c = new SmartTdpControllerV2(30, 8, 35, 15);
+        for (var t = 0.0; t < 300; t += 2) c.OnSample(Game(c.Watts, t), t);
+        Assert.True(c.Watts >= 27, $"preso em {c.Watts} W");
+        Assert.False(c.TargetUnreachable);
+    }
+
+    [Fact]
+    public void V2CountsAsMetOnceTheRealTargetHolds()
+    {
+        var c = new SmartTdpControllerV2(60, 8, 35, 30);
+        for (var t = 0.0; t < 600; t += 2) c.OnSample(Fps(c.Watts, 18, 60), t);
+        Assert.True(c.MetRealTarget);
+    }
+
+    [Fact]
+    public void CountsAsMetOnceTheRealTargetHolds()
+    {
+        var c = new SmartTdpController(60, 8, 35, 30);
+        Run(c, need: 18, target: 60, seconds: 600);
+        Assert.True(c.MetRealTarget);
+    }
+
+    [Fact]
     public void RisesQuicklyWhenTheGameDropsBelowTarget()
     {
         var c = new SmartTdpController(60, 8, 35, 10);

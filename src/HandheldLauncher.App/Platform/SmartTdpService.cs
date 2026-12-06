@@ -131,6 +131,7 @@ internal sealed class SmartTdpService : IDisposable
 
     private void Run()
     {
+        HandheldLauncher.App.Diagnostics.ThreadNames.RegisterCurrent("TDP inteligente");
         Thread.Sleep(TimeSpan.FromSeconds(8));
         try { PendingLimits.RestoreLeftovers(); } catch (Exception ex) { DebugLog.Swallowed(ex); }
         while (!_stop)
@@ -143,6 +144,7 @@ internal sealed class SmartTdpService : IDisposable
 
     private void Tick()
     {
+        using var __meter = HandheldLauncher.Core.Services.Power.ActivityMeter.Measure("TDP inteligente");
         var tickStart = Environment.TickCount64; // antes de ler as configurações
 
         // O pedido de "resetar aprendizado" é consumido aqui, com ou sem sessão: só vale para a
@@ -238,7 +240,7 @@ internal sealed class SmartTdpService : IDisposable
             DebugLog.Write($"[TDP-AUTO] Sessão iniciada: '{game.Title}', meta {target} FPS{(SmartTdpTargetStore.Shared.Get(game.Id) is null ? " (padrão)" : " (deste jogo)")}, janela {min}–{max} W, TDP do usuário = {userMode}, início em {start} W ({origin}), controle {(string.Equals(_settings.SmartTdpEngine, "v1", StringComparison.OrdinalIgnoreCase) ? "v1" : "v2")}.");
 
             // 22/11: medição própria de FPS (ETW) — vale quando o RTSS não mede o jogo.
-            if (_settings.OwnFpsMeter) EtwFrameCounter.Shared.Start();
+            if (_settings.OwnFpsMeter) EtwFrameCounter.Shared.Acquire("tdp");
 
             // Aplica já, sem esperar o jogo aparecer: o carregamento não fica preso no perfil
             // baixo do usuário e o painel/HUD mostram na hora que o modo inteligente assumiu.
@@ -259,7 +261,7 @@ internal sealed class SmartTdpService : IDisposable
             s.RecentCount = 0;
             if (s.Controller is not null)
             {
-                s.Controller = NewController(s.TargetFps, s.Min, s.Max, from, startIsLearned: false);
+                s.Controller = NewController(s.TargetFps, s.Min, s.Max, from, startIsLearned: false, midGame: true);
                 GameSessionInfo.SmartTdpPossibleFps = 0;
                 s.ControlStartedUtc = DateTime.UtcNow;
                 s.MidGame = true; // o jogo já está rodando: espera curta
@@ -292,7 +294,7 @@ internal sealed class SmartTdpService : IDisposable
             s.RecentCount = 0;
             if (s.Controller is not null)
             {
-                s.Controller = NewController(sessionTarget, s.Min, s.Max, from, startIsLearned: s.StartLearned);
+                s.Controller = NewController(sessionTarget, s.Min, s.Max, from, startIsLearned: s.StartLearned, midGame: true);
                 GameSessionInfo.SmartTdpPossibleFps = 0;
                 s.ControlStartedUtc = DateTime.UtcNow;
             }
@@ -463,7 +465,8 @@ internal sealed class SmartTdpService : IDisposable
             PerformanceHud.ShowNotice($"Meta de {s.TargetFps} FPS fora de alcance · segurando ~{s.Controller.EffectiveTargetFps} FPS");
         }
 
-        if (s.Controller.IsSettled && s.SavedWatts != s.Controller.Watts)
+        if (s.Controller.IsSettled && s.Controller.MetRealTarget && !s.Controller.TargetUnreachable
+            && s.SavedWatts != s.Controller.Watts)
         {
             s.SavedWatts = s.Controller.Watts;
             _store.Set(s.GameId, s.Title, s.SavedWatts, s.TargetFps);
@@ -512,11 +515,13 @@ internal sealed class SmartTdpService : IDisposable
     /// comprar FPS", validado no banco fixo de cenários). "v1" no settings.json
     /// (<c>SmartTdpEngine</c>) volta ao controle das betas 66–73.
     /// </summary>
-    private ISmartTdpController NewController(int target, int min, int max, int start, bool startIsLearned, bool coarseDescent = true)
+    private ISmartTdpController NewController(int target, int min, int max, int start, bool startIsLearned,
+        bool coarseDescent = true, bool midGame = false)
     {
         var useV1 = string.Equals(_settings.SmartTdpEngine, "v1", StringComparison.OrdinalIgnoreCase);
         if (useV1) return new SmartTdpController(target, min, max, start, startIsLearned, coarseDescent);
-        return new SmartTdpControllerV2(target, min, max, start, startIsLearned, coarseDescent);
+        return new SmartTdpControllerV2(target, min, max, start, startIsLearned, coarseDescent,
+            warmupSeconds: midGame ? 0 : SmartTdpControllerV2.WarmupSeconds); // meta trocada no meio do jogo: já aqueceu
     }
 
     /// <summary>Meta escolhida para o jogo no Quick Settings, ou a padrão.</summary>
@@ -800,7 +805,7 @@ internal sealed class SmartTdpService : IDisposable
         if (s is null) return;
         _session = null;
         if (OperatingSystem.IsWindows()) RestoreFpsLimit(s, null, why);
-        EtwFrameCounter.Shared.Stop();
+        EtwFrameCounter.Shared.Release("tdp");
         GameSessionInfo.SmartTdpWatts = 0;
         GameSessionInfo.SmartTdpPossibleFps = 0;
 

@@ -59,6 +59,15 @@ public partial class DeviceHealthWindow : Window
     private void OnRefreshClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => RefreshAll();
     private void OnCloseClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close();
 
+    /// <summary>v0.28: pediram o diagnóstico de bateria; quem abre é o MainWindow (navegação do controle).</summary>
+    public bool BatteryRequested { get; private set; }
+
+    private void OnBatteryClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        BatteryRequested = true;
+        Close();
+    }
+
     // v0.18: mesmo problema do StorageManagerWindow (ver comentário lá) —
     // só "Atualizar"/"Fechar" são focáveis, então ↑/↓ não tinham conteúdo
     // pra focar/rolar dentro do ScrollViewer. Mesma correção: interceptado
@@ -76,9 +85,30 @@ public partial class DeviceHealthWindow : Window
                 var maxOffset = Math.Max(0, ContentScroll.Extent.Height - ContentScroll.Viewport.Height);
                 ContentScroll.Offset = new Vector(ContentScroll.Offset.X, Math.Min(maxOffset, ContentScroll.Offset.Y + GamepadScrollStepPx));
                 return true;
+            // v0.28 (relato do usuário: os botões de baixo só respondiam ao toque): ←/→ andam entre
+            // os botões do rodapé; A aciona o que está em foco (navegador genérico).
+            case GamepadAction.MoveLeft:
+            case GamepadAction.MoveRight:
+                MoveFooterFocus(action == GamepadAction.MoveRight ? 1 : -1);
+                return true;
             default:
                 return false;
         }
+    }
+
+    private void MoveFooterFocus(int dir)
+    {
+        var buttons = new[] { BtnBattery, BtnRefresh, BtnClose };
+        var current = Array.FindIndex(buttons, b => b.IsFocused);
+        var next = current < 0 ? (dir > 0 ? 0 : buttons.Length - 1) : Math.Clamp(current + dir, 0, buttons.Length - 1);
+        buttons[next].Focus();
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        // foco no primeiro botão: A já funciona sem precisar do toque
+        BtnBattery.Focus();
     }
 
     private void RefreshAll()

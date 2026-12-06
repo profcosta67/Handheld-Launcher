@@ -27,6 +27,7 @@ class C:
     ProbeLen = 8
     ResumeHold = 8
     SettledAfter = 30
+    Warmup = 60          # 1o minuto: jogo compilando/carregando; 'subida sem ganho' nao vira parede
 
     def __init__(s, target, mn, mx, start, learned=False, coarse=True, capped=False):
         s.target = max(15, target); s.min = min(mn, mx); s.max = max(mn, mx)
@@ -42,6 +43,7 @@ class C:
         s.floorCheck = None                     # volta depois de descida: confirma se a culpa era nossa
         s.above = 0; s.probeGap = C.ProbeEvery
         s.started = False
+        s.firstAt = 0.0
         s.wallLow = []
         s.judgeUntil = NEG                      # queda brusca logo apos descer na parede: julga a descida depois
         s.capped = capped                       # limite de FPS na meta ligado: a sobra nao aparece
@@ -103,6 +105,7 @@ class C:
         if fps < C.Ignore:
             s.okSince = None; s.prevFps = None
             return 'None'
+        if not s.started: s.firstAt = now
         s.started = True
 
         # volta do Quick Settings: se a meta se manteve durante o reforco, devolve os watts de antes;
@@ -273,9 +276,10 @@ class C:
             s.memKnee = None
             return 'None'
         elif lower and max(lower) * C.GainNeed > cur:
+            if now - s.firstAt < C.Warmup: return 'None'   # aquecendo: segura, julga depois
             return s._enter_wall(now, cur)       # a ultima subida nao comprou FPS
         if s.W >= s.max:
-            return s._enter_wall(now, cur)
+            return s._enter_wall(now, cur) if now - s.firstAt >= C.Warmup else 'None'
         if s.memKnee is not None and s.W >= s.memKnee and fps <= s.memPlateau * C.WallExit:
             return s._reenter_wall(now)
 

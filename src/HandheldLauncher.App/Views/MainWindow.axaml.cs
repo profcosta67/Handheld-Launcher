@@ -242,15 +242,18 @@ public partial class MainWindow : Window
             }
         };
 
-        Closing += (_, _) => DebugLog.Write("[STARTUP] Fechamento detectado.");
+        ThreadNames.RegisterCurrent("tela (thread principal)");
+        Closing += (_, _) => { DebugLog.Write("[STARTUP] Fechamento detectado."); StartShutdownWatchdog(); };
 
         Closed += (_, _) =>
         {
+            ShutdownStep("janela fechada");
             _gamepadTimer.Stop();
             RemoveTrayIcon();
             try { InputBlockService.UnblockGamepadForGame(); }
             catch (Exception ex) { DebugLog.Write($"[InputBlock] Falha ao desbloquear gamepad no fechamento: {ex.Message}"); }
             
+            ShutdownStep("fechando o Quick Settings");
             if (_overlayWindow != null)
             {
                 _overlayWindow.IsAppClosing = true;
@@ -258,6 +261,7 @@ public partial class MainWindow : Window
             }
             
             UnregisterRestoreHotkeyIfNeeded();
+            ShutdownStep("janela principal liberada");
         };
 
         DataContextChanged += OnDataContextChanged;
@@ -330,11 +334,13 @@ public partial class MainWindow : Window
         SetGamepadComboDetectionForGame(gameRunning: false);
         Closed += (_, _) =>
         {
+            ShutdownStep("leitores do controle e ajudante");
             _overlayHotkeyWatcher?.Dispose();
             _overlayHotkeyWatcher = null;
             _inGameXInputObserver?.Dispose();
             _inGameXInputObserver = null;
             GameInputHelper.StopHelperProcess();
+            ShutdownStep("leitores do controle e ajudante: ok");
         };
     }
 
@@ -354,6 +360,7 @@ public partial class MainWindow : Window
         _helperWatchdog = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _helperWatchdog.Tick += (_, _) =>
         {
+            using var __meter = HandheldLauncher.Core.Services.Power.ActivityMeter.Measure("vigia do ajudante");
             try
             {
                 if (_gamepadComboModeIsGame != true || !GameInputHelper.HelperDiedUnexpectedly) return;
@@ -404,6 +411,59 @@ public partial class MainWindow : Window
     /// jogo). Vale quando o jogo fechou e o launcher ficou para trás — mesmo que o launcher ainda
     /// ache que o jogo está rodando, porque aí a janela da frente não é do jogo.
     /// </summary>
+    // ---- 24/11 (log do usuário: depois de um jogo travar, o launcher foi fechado e o processo ficou
+    // vivo sem janela, preso no encerramento — segurava a "instância única", então abrir de novo só
+    // avisava o processo preso e nada aparecia). Agora: cada etapa do encerramento vai para o log, e
+    // se ele travar por 12 s o processo sai à força (controle desmascarado antes), liberando a
+    // próxima abertura.
+    private static volatile string _shutdownStep = "início";
+    private static int _shutdownWatchdogStarted;
+
+    internal static void ShutdownStep(string step)
+    {
+        _shutdownStep = step;
+        DebugLog.Write($"[ENCERRAMENTO] {step}");
+    }
+
+    /// <summary>
+    /// Etapa do encerramento que pode ficar presa no Windows (eventos do sistema, threads de
+    /// leitura): roda à parte e espera no máximo <paramref name="ms"/> ms.
+    /// Se não responder, segue o encerramento sem ela — o processo vai acabar de qualquer jeito.
+    /// </summary>
+    internal static void ShutdownStepBounded(string step, Action action, int ms = 1500)
+    {
+        ShutdownStep(step);
+        var task = System.Threading.Tasks.Task.Run(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { DebugLog.Swallowed(ex); }
+        });
+        if (!task.Wait(ms))
+            DebugLog.Write($"[ENCERRAMENTO] '{step}' não respondeu em {ms} ms — seguindo sem esperar.");
+    }
+
+    private void StartShutdownWatchdog()
+    {
+        if (Interlocked.Exchange(ref _shutdownWatchdogStarted, 1) == 1) return;
+        var hidHide = _hidHideService;
+        var t = new Thread(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(12));
+            try
+            {
+                DebugLog.Write($"[ENCERRAMENTO] Travou por 12 s (última etapa: {_shutdownStep}) — saindo à força para não prender a próxima abertura.");
+                // o próprio travamento pode estar no driver: no máximo 2 s para desmascarar o controle
+                var unmask = System.Threading.Tasks.Task.Run(() => { try { hidHide.DeactivateForShutdown(); } catch (Exception ex) { DebugLog.Swallowed(ex); } });
+                unmask.Wait(TimeSpan.FromSeconds(2));
+                DebugLog.Flush();
+            }
+            catch { /* segue para a saída */ }
+            try { Process.GetCurrentProcess().Kill(); } catch { Environment.Exit(1); }
+        })
+        { IsBackground = true, Name = "ShutdownWatchdog" };
+        t.Start();
+    }
+
     private void BringLauncherBackFromCombo()
     {
         try
@@ -428,6 +488,7 @@ public partial class MainWindow : Window
                     return;
                 }
             }
+            EndStaleGameSession("View + Menu");
 
             DebugLog.Write("[VOLTAR] Trazendo o launcher para a frente.");
             RestoreFromTray();
@@ -454,9 +515,12 @@ public partial class MainWindow : Window
             DebugLog.Write("[OVERLAY] Detector de L3+R3: GameInputHelper (jogo rodando).");
 
             _inGameXInputObserver?.Dispose();
-            _inGameXInputObserver = new OverlayHotkeyWatcher(
-                () => DebugLog.Write("[DIAG] XInput viu L3+R3 com o jogo rodando (só observação — overlay NÃO foi aberto por este detector)."),
-                observeOnly: true);
+            _inGameXInputObserver = null;
+            // v0.28: só diagnóstico (não abre nada) e gasta bateria durante o jogo — desligado por padrão
+            if (AppSettingsStore.Load().LogXInputDuringGame)
+                _inGameXInputObserver = new OverlayHotkeyWatcher(
+                    () => DebugLog.Write("[DIAG] XInput viu L3+R3 com o jogo rodando (só observação — overlay NÃO foi aberto por este detector)."),
+                    observeOnly: true);
         }
         else
         {
@@ -513,13 +577,13 @@ public partial class MainWindow : Window
             _overlayWindow?.ReapplyAfterSuspendResume();
             Dispatcher.UIThread.Post(RestoreGameFocusAfterResume);
         });
-        Closed += (_, _) => SuspendGuardianService.Stop();
+        Closed += (_, _) => ShutdownStepBounded("vigia da suspensão", SuspendGuardianService.Stop);
 
         // 0.27 beta.71: segurar View + Menu por 1 s traz o launcher para a frente.
         if (OperatingSystem.IsWindows())
         {
             var returnCombo = new ReturnToLauncherCombo(() => Dispatcher.UIThread.Post(BringLauncherBackFromCombo));
-            Closed += (_, _) => returnCombo.Dispose();
+            Closed += (_, _) => ShutdownStepBounded("atalho View + Menu", returnCombo.Dispose);
         }
 
         vm.AddGameRequested += (_, _) => _ = OpenAddGameDialogAsync(vm);
@@ -711,6 +775,7 @@ public partial class MainWindow : Window
                 {
                     DebugLog.Write("[JOGO] Jogo fechou — restaurando launcher.");
                     if (!IsVisible) RestoreFromTray();
+                    StartRenderCheckAfterGame();
                 }
             }
         };
