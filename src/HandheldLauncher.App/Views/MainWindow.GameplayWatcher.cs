@@ -215,6 +215,12 @@ private void SetAddButtonFocused(bool focused)
     // achar a janela do jogo de novo assim que o aparelho acorda, sem
     // esperar o próximo tick. Mesma lógica de antes (nome normalizado da
     // janela, com fallback pro nome do .exe), nenhuma mudança de comportamento.
+    /// <summary>
+    /// v0.28: .exe principal de cada jogo, calculado uma vez. Antes, a cada segundo de jogo o vigia
+    /// listava TODOS os .exe da pasta (com subpastas) e media o tamanho de cada um.
+    /// </summary>
+    private readonly Dictionary<string, string> _exeHintCache = new(StringComparer.OrdinalIgnoreCase);
+
     private (bool Found, IntPtr Hwnd, uint Pid, string ExeHint) FindGameWindow(GameEntry game)
     {
         var gameTitle = game.Title;
@@ -245,6 +251,8 @@ private void SetAddButtonFocused(bool focused)
         try
         {
             if (ownExe is not null) exeHint = ownExe;
+            else if (_exeHintCache.TryGetValue(game.Id, out var cachedHint))
+                exeHint = cachedHint;   // v0.28: a pasta do jogo não muda durante a sessão
             else if (!string.IsNullOrEmpty(game.InstallDirectory) && Directory.Exists(game.InstallDirectory))
             {
                 var badNames = new[] { "unins", "crash", "report", "installer", "setup", "ubisoft", "upc", "connect", "launcher", "prereq", "vcredist", "directx", "vulkan", "dxsetup", "dotnet" };
@@ -262,6 +270,7 @@ private void SetAddButtonFocused(bool focused)
 
                 if (candidates.Count > 0)
                     exeHint = Path.GetFileNameWithoutExtension(candidates[0]).ToLowerInvariant();
+                _exeHintCache[game.Id] = exeHint;
 
                 if (!string.Equals(_lastLoggedExeHint, exeHint, StringComparison.OrdinalIgnoreCase))
                 {
@@ -312,8 +321,9 @@ private void SetAddButtonFocused(bool focused)
             {
                 try
                 {
-                    var proc = Process.GetProcessById((int)w.Pid);
-                    var procName = proc.ProcessName.ToLowerInvariant();
+                    // v0.28: sem Process.ProcessName (tirava um retrato de todos os processos por janela).
+                    var procName = ProcessNames.TryGet(w.Pid);
+                    if (procName is null) continue;
                     if (procName == exeHint || procName.Contains(exeHint) || exeHint.Contains(procName))
                     {
                         found = true;

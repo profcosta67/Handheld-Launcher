@@ -335,7 +335,8 @@ public static class BatteryDiagnostics
             .Where(x => x.Delta > TimeSpan.Zero)
             .OrderByDescending(x => x.Delta)
             .Take(6)
-            .Select(x => $"{ThreadNames.Get(x.Id) ?? $"thread {x.Id}"} {x.Delta.TotalSeconds / (seconds * cores) * 100:0.00}%");
+            .Select(x => $"{ThreadNames.Get(x.Id) ?? $"thread {x.Id}"} {x.Delta.TotalSeconds / (seconds * cores) * 100:0.00}%")
+            .ToList();   // a lista era preguiçosa e só era calculada DEPOIS da troca abaixo: tudo dava zero
         _threadCpuAtStart = now;
         var list = string.Join(", ", top);
         // GC: muita alocação vira trabalho do coletor (aparece como tempo de thread sem nome).
