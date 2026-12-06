@@ -45,6 +45,18 @@ public class SmartTdpControllerTests
     }
 
     [Fact]
+    public void V2DoesNotDeclareWallWhileTheGameIsStillWarmingUp()
+    {
+        // Caso real (06/12, ZA): no primeiro minuto o jogo compila shaders e fica em ~18 FPS com
+        // qualquer potência; depois responde aos watts (30 FPS a partir de ~28 W).
+        static double Game(int watts, double t) => t < 50 ? 18 : Math.Min(30.0, 30.0 * watts / 28);
+        var c = new SmartTdpControllerV2(30, 8, 35, 15);
+        for (var t = 0.0; t < 300; t += 2) c.OnSample(Game(c.Watts, t), t);
+        Assert.True(c.Watts >= 27, $"preso em {c.Watts} W");
+        Assert.False(c.TargetUnreachable);
+    }
+
+    [Fact]
     public void V2CountsAsMetOnceTheRealTargetHolds()
     {
         var c = new SmartTdpControllerV2(60, 8, 35, 30);
