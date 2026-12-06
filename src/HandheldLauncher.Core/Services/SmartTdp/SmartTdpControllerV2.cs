@@ -61,7 +61,8 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
     public const double SettledAfterSeconds = 30;
     /// <summary>
     /// Começo da sessão: o jogo ainda está compilando shaders/carregando e o FPS não responde aos
-    /// watts. Nesse tempo uma subida "sem ganho" não vira parede — o controle segue subindo.
+    /// watts. Nesse tempo uma subida "sem ganho" não vira parede — o controle segura onde está e
+    /// só julga depois (no teto, idem).
     /// Caso real (06/12, ZA): 15→21→27 W com FPS 17–22 na primeira meia hora de compilação; a
     /// parede foi decretada em 21 W e o jogo ficou preso ali com meta 30.
     /// </summary>
@@ -85,7 +86,6 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
     private double _plateau;
     private double _wallSince;
     private double _firstSampleAt;
-    private bool _warmupDone;
     private double _nextProbe = double.NegativeInfinity;
     private double _probeGap = ProbeEverySeconds;
     private (double T, double Base, int From, List<double> Reads, bool Heavier)? _probe;
@@ -251,12 +251,6 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
         }
         if (!_started) _firstSampleAt = now;
         _started = true;
-        if (!_warmupDone && now - _firstSampleAt >= WarmupSeconds)
-        {
-            // Leituras do aquecimento (compilação/carregamento) não dizem nada sobre a curva do jogo.
-            _warmupDone = true;
-            _samples.Clear();
-        }
 
         if (_resumeTo is { } resumeBack)
         {
@@ -498,8 +492,10 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
             _memKnee = null;
             return SmartTdpChange.None;
         }
-        else if (hasLower && maxLower * GainNeedRatio > current && now - _firstSampleAt >= WarmupSeconds)
+        else if (hasLower && maxLower * GainNeedRatio > current)
         {
+            // Aquecendo (primeiro minuto): segura onde está e julga depois — não vira parede.
+            if (now - _firstSampleAt < WarmupSeconds) return SmartTdpChange.None;
             return EnterWall(now, current);            // a última subida não comprou FPS
         }
         if (Watts >= _max)
