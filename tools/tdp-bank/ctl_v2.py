@@ -43,7 +43,7 @@ class C:
         s.floorCheck = None                     # volta depois de descida: confirma se a culpa era nossa
         s.above = 0; s.probeGap = C.ProbeEvery
         s.started = False
-        s.firstAt = 0.0; s.warmupDone = False
+        s.firstAt = 0.0
         s.wallLow = []
         s.judgeUntil = NEG                      # queda brusca logo apos descer na parede: julga a descida depois
         s.capped = capped                       # limite de FPS na meta ligado: a sobra nao aparece

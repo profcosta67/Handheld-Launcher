@@ -261,7 +261,7 @@ internal sealed class SmartTdpService : IDisposable
             s.RecentCount = 0;
             if (s.Controller is not null)
             {
-                s.Controller = NewController(s.TargetFps, s.Min, s.Max, from, startIsLearned: false);
+                s.Controller = NewController(s.TargetFps, s.Min, s.Max, from, startIsLearned: false, midGame: true);
                 GameSessionInfo.SmartTdpPossibleFps = 0;
                 s.ControlStartedUtc = DateTime.UtcNow;
                 s.MidGame = true; // o jogo já está rodando: espera curta
@@ -294,7 +294,7 @@ internal sealed class SmartTdpService : IDisposable
             s.RecentCount = 0;
             if (s.Controller is not null)
             {
-                s.Controller = NewController(sessionTarget, s.Min, s.Max, from, startIsLearned: s.StartLearned);
+                s.Controller = NewController(sessionTarget, s.Min, s.Max, from, startIsLearned: s.StartLearned, midGame: true);
                 GameSessionInfo.SmartTdpPossibleFps = 0;
                 s.ControlStartedUtc = DateTime.UtcNow;
             }
@@ -515,11 +515,13 @@ internal sealed class SmartTdpService : IDisposable
     /// comprar FPS", validado no banco fixo de cenários). "v1" no settings.json
     /// (<c>SmartTdpEngine</c>) volta ao controle das betas 66–73.
     /// </summary>
-    private ISmartTdpController NewController(int target, int min, int max, int start, bool startIsLearned, bool coarseDescent = true)
+    private ISmartTdpController NewController(int target, int min, int max, int start, bool startIsLearned,
+        bool coarseDescent = true, bool midGame = false)
     {
         var useV1 = string.Equals(_settings.SmartTdpEngine, "v1", StringComparison.OrdinalIgnoreCase);
         if (useV1) return new SmartTdpController(target, min, max, start, startIsLearned, coarseDescent);
-        return new SmartTdpControllerV2(target, min, max, start, startIsLearned, coarseDescent);
+        return new SmartTdpControllerV2(target, min, max, start, startIsLearned, coarseDescent,
+            warmupSeconds: midGame ? 0 : SmartTdpControllerV2.WarmupSeconds); // meta trocada no meio do jogo: já aqueceu
     }
 
     /// <summary>Meta escolhida para o jogo no Quick Settings, ou a padrão.</summary>

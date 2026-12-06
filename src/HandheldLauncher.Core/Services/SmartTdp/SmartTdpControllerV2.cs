@@ -62,8 +62,9 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
     /// <summary>
     /// Começo da sessão: o jogo ainda está compilando shaders/carregando e o FPS não responde aos
     /// watts. Nesse tempo uma subida "sem ganho" não vira parede — o controle segura onde está e
-    /// só julga depois (no teto, idem).
-    /// Caso real (06/12, ZA): 15→21→27 W com FPS 17–22 na primeira meia hora de compilação; a
+    /// só julga depois (no teto, idem). Trocar a meta com o jogo já rodando não espera (o jogo já
+    /// aqueceu). Não cobre carregamentos no meio da sessão, nem compilação que dure bem mais de 1 min.
+    /// Caso real (06/12, ZA): 15→21→27 W com FPS 17–22 no primeiro minuto, ainda compilando; a
     /// parede foi decretada em 21 W e o jogo ficou preso ali com meta 30.
     /// </summary>
     public const double WarmupSeconds = 60;
@@ -86,6 +87,7 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
     private double _plateau;
     private double _wallSince;
     private double _firstSampleAt;
+    private readonly double _warmup;
     private double _nextProbe = double.NegativeInfinity;
     private double _probeGap = ProbeEverySeconds;
     private (double T, double Base, int From, List<double> Reads, bool Heavier)? _probe;
@@ -106,8 +108,9 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
     /// aprendido é só o ponto de partida.</param>
     /// <param name="coarseDescent">Idem: a descida aqui é sempre proporcional à sobra.</param>
     public SmartTdpControllerV2(int targetFps, int minWatts, int maxWatts, int startWatts,
-        bool startIsLearned = false, bool coarseDescent = true)
+        bool startIsLearned = false, bool coarseDescent = true, double warmupSeconds = WarmupSeconds)
     {
+        _warmup = Math.Max(0, warmupSeconds);
         _target = Math.Max(15, targetFps);
         _min = Math.Min(minWatts, maxWatts);
         _max = Math.Max(minWatts, maxWatts);
@@ -495,11 +498,11 @@ public sealed class SmartTdpControllerV2 : ISmartTdpController
         else if (hasLower && maxLower * GainNeedRatio > current)
         {
             // Aquecendo (primeiro minuto): segura onde está e julga depois — não vira parede.
-            if (now - _firstSampleAt < WarmupSeconds) return SmartTdpChange.None;
+            if (now - _firstSampleAt < _warmup) return SmartTdpChange.None;
             return EnterWall(now, current);            // a última subida não comprou FPS
         }
         if (Watts >= _max)
-            return now - _firstSampleAt >= WarmupSeconds ? EnterWall(now, current) : SmartTdpChange.None;
+            return now - _firstSampleAt >= _warmup ? EnterWall(now, current) : SmartTdpChange.None;
         if (_memKnee is { } mk && Watts >= mk && fps <= _memPlateau * WallExitRatio)
             return ReenterWall(now);
 
