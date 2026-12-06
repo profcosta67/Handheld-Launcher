@@ -565,7 +565,9 @@ private void SetAddButtonFocused(bool focused)
         {
             vm.BatteryStatusText = BatteryStatus.GetDisplayText();
             vm.ClockText = DateTime.Now.ToString("HH:mm");
-            NoteBatteryForAnimations(BatteryStatus.TryRead() is { } bs ? !bs.OnAc : null);
+            var power = BatteryStatus.TryRead();
+            NoteBatteryForAnimations(power is { } bs ? !bs.OnAc : null);
+            NotePowerSourceDuringGame(vm, power);
         };
         _batteryTimer.Start();
         Closed += (_, _) => _batteryTimer?.Stop();

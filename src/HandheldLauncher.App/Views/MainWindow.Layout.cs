@@ -113,6 +113,7 @@ public partial class MainWindow : Window
             ThemeManager.ApplyFontSize(settings.UiFontSize);
             _rowScrollTransitions ??= _libraryLayout.GameRowScrollViewer.Transitions;
             _animationsSetting = settings.Animations;
+            _alertChargerDuringGame = settings.AlertChargerDuringGame;
             _reduceAnimationsOnBattery = settings.ReduceAnimationsOnBattery && !cartoon;   // Cartoon: identidade intocada
             ApplyAnimationState();
             UiSounds.Enabled = settings.SoundEffects;

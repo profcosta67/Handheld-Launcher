@@ -1,0 +1,63 @@
+using Avalonia.Threading;
+using HandheldLauncher.App.Diagnostics;
+using HandheldLauncher.App.ViewModels;
+
+namespace HandheldLauncher.App.Views;
+
+/// <summary>
+/// v0.28: aviso na tela quando o carregador desconecta (ou volta) com um jogo aberto.
+/// Caso real (05/12): o cabo soltou às 20:41 no meio do FC 27 a 35 W; a bateria foi de 67% a
+/// 33% em 23 minutos e o usuário só percebeu quando já estava baixa.
+///
+/// <para>Usa a mesma janela transparente do HUD (não pega foco nem clique), um pouco abaixo dele,
+/// por alguns segundos. Em jogo de tela cheia exclusiva não aparece por cima — o registro fica no
+/// log como [ENERGIA].</para>
+/// </summary>
+public partial class MainWindow
+{
+    private bool _alertChargerDuringGame = true;
+    private bool? _lastOnAcForAlert;
+    private NativeHudWindow? _powerToast;
+    private DispatcherTimer? _powerToastTimer;
+
+    /// <summary>Chamado pelo relógio da bateria (15 s): só reage quando muda tomada/bateria.</summary>
+    private void NotePowerSourceDuringGame(MainViewModel vm, (int Percent, bool OnAc)? power)
+    {
+        if (power is not { } p) return;
+        var previous = _lastOnAcForAlert;
+        _lastOnAcForAlert = p.OnAc;
+        if (previous is not { } was || was == p.OnAc) return;
+
+        var game = vm.RunningGame?.Title;
+        DebugLog.Write(p.OnAc
+            ? $"[ENERGIA] Carregador conectado ({p.Percent}%){(game is null ? "" : $" durante '{game}'")}."
+            : $"[ENERGIA] Carregador desconectado — na bateria ({p.Percent}%){(game is null ? "" : $" durante '{game}'")}.");
+
+        if (game is null || !_alertChargerDuringGame || !OperatingSystem.IsWindows()) return;
+        ShowPowerToast(p.OnAc
+            ? $"<C=66BB6A>Carregador conectado<C> · bateria {p.Percent}%"
+            : $"<C=FFB300>Carregador desconectado<C> · jogando na bateria ({p.Percent}%)",
+            p.OnAc ? 5 : 10);
+    }
+
+    private void ShowPowerToast(string markup, int seconds)
+    {
+        try
+        {
+            _powerToastTimer?.Stop();
+            _powerToast ??= new NativeHudWindow(topOffset: 64);
+            _powerToast.SetText(markup);
+            if (!_powerToast.IsVisible) _powerToast.Show();
+
+            _powerToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+            _powerToastTimer.Tick += (_, _) =>
+            {
+                _powerToastTimer?.Stop();
+                try { _powerToast?.Close(); } catch (Exception ex) { DebugLog.Swallowed(ex); }
+                _powerToast = null;
+            };
+            _powerToastTimer.Start();
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+}

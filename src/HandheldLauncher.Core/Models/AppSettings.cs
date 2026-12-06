@@ -118,6 +118,13 @@ public class AppSettings
 
     // v0.28 (bateria): fora da tomada as animações são desligadas sozinhas (voltam na tomada).
     public bool ReduceAnimationsOnBattery { get; set; } = true;
+
+    /// <summary>
+    /// v0.28: com um jogo aberto, avisa na tela quando o carregador desconecta (e quando volta).
+    /// Caso real: o cabo soltou no meio do FC 27 a 35 W e a bateria foi de 67% a 33% em 23 min
+    /// sem o usuário perceber.
+    /// </summary>
+    public bool AlertChargerDuringGame { get; set; } = true;
     public bool SoundEffects { get; set; } = true;
     public int SoundTheme { get; set; } = 0;
     public int SoundVolume { get; set; } = 50;

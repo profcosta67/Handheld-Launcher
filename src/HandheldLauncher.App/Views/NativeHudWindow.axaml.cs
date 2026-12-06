@@ -24,8 +24,14 @@ public partial class NativeHudWindow : Window
     private static readonly Dictionary<string, IBrush> BrushCache = new(StringComparer.Ordinal);
     private string? _lastText;
 
-    public NativeHudWindow()
+    private readonly int _topOffset;
+
+    public NativeHudWindow() : this(0) { }
+
+    /// <summary><paramref name="topOffset"/>: distância extra do topo (o aviso de energia fica abaixo do HUD).</summary>
+    public NativeHudWindow(int topOffset)
     {
+        _topOffset = topOffset;
         InitializeComponent();
     }
 
@@ -75,7 +81,7 @@ public partial class NativeHudWindow : Window
             if (screen is null) return;
             var scale = screen.Scaling <= 0 ? 1 : screen.Scaling;
             // tela inteira (não só a área de trabalho): no jogo a barra de tarefas não aparece
-            Position = new PixelPoint(screen.Bounds.X + (int)(10 * scale), screen.Bounds.Y + (int)(8 * scale));
+            Position = new PixelPoint(screen.Bounds.X + (int)(10 * scale), screen.Bounds.Y + (int)((8 + _topOffset) * scale));
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
