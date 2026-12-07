@@ -43,6 +43,10 @@ public sealed partial class MainViewModel
         if (HasGameDetails(game)) Add("ℹ Detalhes do jogo", () => OpenGameDetails(game));
         Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));
         Add("✏ Editar", () => EditGameRequested?.Invoke(this, game));
+        // 0.29: receita do jogo
+        if (HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(game.Id) is not null)
+            Add("📋 Apagar receita", () => OpenConfirmMenu(game, "🗑 Sim, apagar a receita",
+                () => { HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Remove(game.Id); RebuildGamesFromLibrary(); }));
 
         if (game.Source == GameSource.Steam) { if (game.SteamAppId is { } appId) Add("🗑 Excluir jogo", () => RequestDeleteSteamGame(game, appId)); }
         else if (game.Id.StartsWith("xboxfolder_", StringComparison.Ordinal)) Add("🗑 Excluir jogo", () => RequestDeleteXboxGame(game));
@@ -141,7 +145,7 @@ public sealed partial class MainViewModel
 
     private void UpdateContextMenuSelection() { for (var i = 0; i < ContextMenuItems.Count; i++) ContextMenuItems[i].IsSelected = i == _contextMenuIndex; }
 
-    private enum GlobalMenuPage { Root, Library, Hud, Updates, Help, Power, ConfirmPower }
+    private enum GlobalMenuPage { Root, Library, Hud, Updates, Help, Power, ConfirmPower, Recipes }
     private GlobalMenuPage _globalMenuPage = GlobalMenuPage.Root;
     private string _pendingPowerConfirmLabel = string.Empty;
     private Action? _pendingPowerAction;
@@ -256,11 +260,40 @@ public sealed partial class MainViewModel
             case GlobalMenuPage.ConfirmPower:
                 GlobalMenuTitle = "Confirmar?"; Folder("❌ Cancelar", GlobalMenuPage.Power); Add($"⚠ Sim, {_pendingPowerConfirmLabel}", () => _pendingPowerAction?.Invoke(), isDanger: true); break;
 
+            case GlobalMenuPage.Recipes:
+                GlobalMenuTitle = "Receitas";
+                var recipes = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.All()
+                    .Where(r => !r.IsEmpty).OrderBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (recipes.Count == 0)
+                    Add("Nenhuma receita ainda — com o jogo aberto, use 💾 Salvar receita no Quick Settings", () => { });
+                foreach (var r in recipes)
+                {
+                    var recipe = r;
+                    var summary = string.Join(" · ", recipe.Settings()
+                        .Where(s => s.Knob is HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Tdp
+                                    or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.SmartTarget
+                                    or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Hud)
+                        .Select(s => s.Value.StartsWith("Custom:", StringComparison.OrdinalIgnoreCase) ? s.Value[7..] + " W"
+                                     : s.Knob == HandheldLauncher.Core.Services.Recipes.RecipeKnobs.SmartTarget ? s.Value + " FPS" : s.Value));
+                    Add($"{(recipe.Enabled ? "✅" : "⏸")} {recipe.Title} — {summary}", () =>
+                    {
+                        // A liga/desliga; a lista continua aberta no mesmo item.
+                        recipe.Enabled = !recipe.Enabled;
+                        HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Save(recipe);
+                        var keep = _globalMenuIndex;
+                        BuildGlobalMenu();
+                        _globalMenuIndex = Math.Min(keep, Math.Max(0, GlobalMenuItems.Count - 1));
+                        UpdateGlobalMenuSelection();
+                    });
+                }
+                break;
+
             default:
                 GlobalMenuTitle = "Menu"; Add("🎮 Quick Settings", () => OpenOverlayRequested?.Invoke(this, EventArgs.Empty));
                 if (IsUpdateReady) Add(RunningGame is null ? "⬆ Atualizar agora" : "⬆ Atualização pronta (feche o jogo)", ApplyUpdate);
                 if (RunningGame is not null) Add("⏹ Fechar o jogo", CloseRunningGame);
                 Folder("📚 Biblioteca", GlobalMenuPage.Library); Folder("📊 HUD", GlobalMenuPage.Hud);
+                Folder("📋 Receitas", GlobalMenuPage.Recipes);
                 // v0.17 (05/11, pedido do usuário): "Layout da tela" virou "TEMAS" e
                 // subiu pro menu raiz (antes só aparecia dentro de Configurações); e
                 // "Configurações" deixou de ser uma pasta com um único item de
@@ -288,6 +321,7 @@ public sealed partial class MainViewModel
         GlobalMenuHint = _globalMenuPage switch
         {
             GlobalMenuPage.Hud => "No jogo: L3+R3 (ou Ctrl+Alt+O) troca o HUD",
+            GlobalMenuPage.Recipes => "A liga/desliga · detalhes na aba Receita do jogo",
             GlobalMenuPage.Updates when _updates is { IsInstalled: true } => $"Versão atual: v{_updates.CurrentVersionText}",
             GlobalMenuPage.Root when IsUpdateReady => $"Nova versão pronta: v{PendingUpdateVersion}",
             GlobalMenuPage.Root when RunningGame is not null => $"Jogando: {RunningGame.Title}",

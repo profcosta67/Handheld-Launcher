@@ -164,6 +164,7 @@
       <Button Classes="detailsTab" Classes.active="{Binding IsMediaSection}" Content="Mídia" Tag="2" Click="OnSectionClick" Focusable="False" />
       <Button Classes="detailsTab" Classes.active="{Binding IsPerformanceSection}" Content="Desempenho" Tag="3" Click="OnSectionClick" Focusable="False" />
       <Button Classes="detailsTab" Classes.active="{Binding IsFilesSection}" Content="Arquivos" Tag="4" Click="OnSectionClick" Focusable="False" />
+      <Button Classes="detailsTab" Classes.active="{Binding IsRecipeSection}" Content="Receita" Tag="5" Click="OnSectionClick" Focusable="False" />
       <Border Classes="buttonGlyph" VerticalAlignment="Center"><TextBlock Text="RB" /></Border>
     </StackPanel>
 
@@ -344,7 +345,7 @@
           </Border>
           <Border Classes="detailsSurface" Padding="18">
             <TextBlock Classes="subtle" TextWrapping="Wrap"
-                       Text="Receita do jogo, FPS médio, consumo e previsão de bateria por jogo chegam com as Receitas (v0.20) — esta seção já fica pronta pra recebê-los." />
+                       Text="A receita do jogo (TDP, ventoinha, tela, cor, plano de energia e HUD aplicados ao abrir) fica na aba Receita." />
           </Border>
         </StackPanel>
 
@@ -366,6 +367,36 @@
           </Border>
           <TextBlock Classes="subtle" TextWrapping="Wrap"
                      Text="Pra mover o jogo de disco, use 💾 Armazenamento no menu principal (botão Start)." />
+        </StackPanel>
+
+        <!-- Receita (0.29) -->
+        <StackPanel Spacing="12" IsVisible="{Binding IsRecipeSection}">
+          <Border Classes="detailsSurface" Padding="18" IsVisible="{Binding HasNoRecipe}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Este jogo ainda não tem receita" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                         Text="Com o jogo aberto, ajuste TDP, ventoinha, tela, cor, plano de energia e HUD no Quick Settings e toque em 💾 Salvar receita. Na próxima vez que o jogo abrir, tudo é aplicado sozinho; ao fechar, o aparelho volta como estava." />
+            </StackPanel>
+          </Border>
+          <Border Classes="detailsSurface" Padding="18" IsVisible="{Binding HasRecipe}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="📋 Receita deste jogo" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="{Binding RecipeStateText}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <ItemsControl ItemsSource="{Binding RecipeRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RecipeRow">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding Label}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="{Binding RecipeNotes}" IsVisible="{Binding HasRecipeNotes}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Classes="subtle" TextWrapping="Wrap" FontSize="{DynamicResource TextSmall}"
+                         Text="Para mudar: abra o jogo, ajuste no Quick Settings e salve de novo. Y liga ou desliga a receita." />
+            </StackPanel>
+          </Border>
         </StackPanel>
 
       </Panel>
