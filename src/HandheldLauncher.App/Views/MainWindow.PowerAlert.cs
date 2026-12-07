@@ -61,3 +61,16 @@ public partial class MainWindow
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
 }
+
+public partial class MainWindow
+{
+    /// <summary>0.29: jogo abrindo com receita — aplica e avisa na tela o que mudou (ou falhou).</summary>
+    private void ApplyRecipeForRunningGame(MainViewModel vm)
+    {
+        if (vm.RunningGame is not { } game || _overlayWindow is null) return;
+        var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title);
+        if (report is null || report.Steps.Count == 0) return;
+        var head = report.AllOk ? "<C=66BB6A>Receita aplicada<C>" : "<C=FFB300>Receita aplicada com falhas<C>";
+        if (OperatingSystem.IsWindows()) ShowPowerToast($"{head} · {report.Summary()}", report.AllOk ? 6 : 10);
+    }
+}

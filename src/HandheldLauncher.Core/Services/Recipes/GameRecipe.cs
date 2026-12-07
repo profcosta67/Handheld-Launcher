@@ -34,6 +34,12 @@ public sealed class GameRecipe
     /// <summary>Multiplicador de quadros do Lossless (2, 3, 4...).</summary>
     public int? LosslessMultiplier { get; set; }
 
+    /// <summary>Modo de cor da tela ("Padrão", "Vívido", "OLED", "Noturno").</summary>
+    public string? ColorMode { get; set; }
+
+    /// <summary>Plano de energia do Windows, pelo nome que aparece no Quick Settings.</summary>
+    public string? PowerPlan { get; set; }
+
     /// <summary>Preset do HUD ("Desligado", "Mínimo", "Completo"...).</summary>
     public string? HudPreset { get; set; }
 
@@ -55,6 +61,8 @@ public sealed class GameRecipe
         if (LosslessEnabled is { } ls) list.Add((RecipeKnobs.Lossless, ls ? "on" : "off"));
         if (LosslessMultiplier is { } mult && LosslessEnabled != false)
             list.Add((RecipeKnobs.LosslessMultiplier, mult.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (!string.IsNullOrWhiteSpace(ColorMode)) list.Add((RecipeKnobs.Color, ColorMode!));
+        if (!string.IsNullOrWhiteSpace(PowerPlan)) list.Add((RecipeKnobs.PowerPlan, PowerPlan!));
         if (!string.IsNullOrWhiteSpace(HudPreset)) list.Add((RecipeKnobs.Hud, HudPreset!));
         return list;
     }
@@ -73,6 +81,8 @@ public static class RecipeKnobs
     public const string Lossless = "lossless";
     public const string LosslessMultiplier = "lossless-mult";
     public const string Hud = "hud";
+    public const string Color = "cor";
+    public const string PowerPlan = "plano-energia";
 
     public static string Label(string knob) => knob switch
     {
@@ -84,6 +94,8 @@ public static class RecipeKnobs
         Lossless => "Lossless",
         LosslessMultiplier => "Multiplicador do Lossless",
         Hud => "HUD",
+        Color => "Cor",
+        PowerPlan => "Plano de energia",
         _ => knob,
     };
 }

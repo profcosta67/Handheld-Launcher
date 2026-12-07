@@ -564,6 +564,12 @@ public partial class MainWindow : Window
             {
                 DebugLog.Write("[OVERLAY] Criando OverlayWindow na inicialização (restaura TDP/ventoinha).");
                 _overlayWindow = new OverlayWindow(vm, _hidHideService);
+                // 0.29: receita que ficou aplicada (launcher fechou ou caiu com o jogo aberto) é
+                // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
+                DispatcherTimer.RunOnce(() =>
+                {
+                    if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
+                }, TimeSpan.FromSeconds(6));
             }
             catch (Exception ex)
             {
@@ -770,10 +776,12 @@ public partial class MainWindow : Window
                 if (vm.RunningGame is not null)
                 {
                     if (IsVisible) MinimizeToTray();
+                    ApplyRecipeForRunningGame(vm);
                 }
                 else
                 {
                     DebugLog.Write("[JOGO] Jogo fechou — restaurando launcher.");
+                    _overlayWindow?.RestoreRecipe("jogo fechou");
                     if (!IsVisible) RestoreFromTray();
                     StartRenderCheckAfterGame();
                 }

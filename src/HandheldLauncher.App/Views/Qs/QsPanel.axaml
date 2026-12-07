@@ -245,6 +245,17 @@
             </StackPanel>
           </Border>
 
+          <!-- 0.29: receita do jogo aberto -->
+          <Border x:Name="RecipeCard" Classes="qsGroup">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Receita do jogo" Classes="qsGroupTitle" />
+              <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtRecipeStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
+            </StackPanel>
+          </Border>
+
         </StackPanel>
       </ScrollViewer>
 

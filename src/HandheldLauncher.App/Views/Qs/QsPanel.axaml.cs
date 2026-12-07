@@ -90,6 +90,34 @@ public partial class QsPanel : UserControl
     {
         _runningGameId = string.IsNullOrWhiteSpace(gameId) ? null : gameId;
         _runningGameTitle = title ?? "";
+        RefreshRecipeCard();
+    }
+
+    public void SetRecipeStatus(string message) => TxtRecipeStatus.Text = message;
+
+    private void BuildRecipeChips()
+    {
+        RecipeHost.Children.Clear();
+        _recipeButtons.Clear();
+        _recipeSaveButton = MakeChip("💾", "Salvar receita");
+        _recipeSaveButton.Click += (_, _) => RequestSaveRecipe();
+        _recipeButtons.Add(_recipeSaveButton);
+        RecipeHost.Children.Add(_recipeSaveButton);
+        RefreshRecipeCard();
+    }
+
+    private void RequestSaveRecipe()
+    {
+        if (_runningGameId is null) { TxtRecipeStatus.Text = "Abra um jogo para salvar a receita dele."; return; }
+        SaveRecipeRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RefreshRecipeCard()
+    {
+        if (TxtRecipeStatus is null) return;
+        TxtRecipeStatus.Text = _runningGameId is null
+            ? "Com um jogo aberto, salva o que está ligado aqui como a receita dele."
+            : $"Salva o que está ligado agora como a receita de {_runningGameTitle}.";
     }
 
     // O TDP demora ~500 ms a aplicar no EC: só mandamos depois de o dedo parar.
@@ -131,6 +159,7 @@ public partial class QsPanel : UserControl
         BuildPowerPresets();
         BuildSmartFpsChips();
         BuildHudChips();
+        BuildRecipeChips();
 
         // Ordem vertical do D-pad acompanha a ordem visual dos cartões.
         _cards.Add(BrightnessCard);
@@ -144,6 +173,7 @@ public partial class QsPanel : UserControl
         _losslessButtons.AddRange(new[] { BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
+        _cards.Add(RecipeCard);
 
         RefreshFocusVisual();
     }
@@ -167,6 +197,13 @@ public partial class QsPanel : UserControl
     public event EventHandler? PrintRequested;
     public event EventHandler? RecordRequested;
     public event EventHandler<int>? HudPresetRequested;
+    /// <summary>0.29: "Salvar como receita deste jogo".</summary>
+    public event EventHandler? SaveRecipeRequested;
+
+    public string? RunningGameId => _runningGameId;
+    public string RunningGameTitle => _runningGameTitle;
+    private readonly List<Button> _recipeButtons = new();
+    private Button? _recipeSaveButton;
 
     // ----------------------------------------------------------------- estado
 
@@ -1070,7 +1107,8 @@ public partial class QsPanel : UserControl
         6 => _losslessButtons,
         7 => _captureButtons,
         8 => _powerPlanButtons,
-        _ => null, // 0 = Brilho (slider), 9 = Fechar
+        9 => _recipeButtons,
+        _ => null, // 0 = Brilho (slider), 10 = Fechar
     };
 
     private void Activate(int group, int index)
@@ -1121,6 +1159,9 @@ public partial class QsPanel : UserControl
             case 8:
                 if (index >= 0 && index < _powerPlanButtons.Count)
                     PowerPlanRequested?.Invoke(this, _powerPlanButtons[index].Tag?.ToString() ?? string.Empty);
+                break;
+            case 9:
+                RequestSaveRecipe();
                 break;
         }
     }
