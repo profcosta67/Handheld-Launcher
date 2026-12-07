@@ -71,6 +71,7 @@ public partial class StorageManagerWindow : Window
         RefreshDrives();
         LoadGameSizesAsync();
         _ = MeasureShaderCacheAsync();
+        _ = MeasureLauncherCacheAsync();
     }
 
     private void OnCloseClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Close();
@@ -95,7 +96,7 @@ public partial class StorageManagerWindow : Window
 
     /// <summary>
     /// Interceptado em OnGamepadTick ANTES do DialogGamepadNavigator genérico.
-    /// Lista: ↑/↓ escolhe jogo, A ações do jogo, Y limpar cache, B (cai no
+    /// Lista: ↑/↓ escolhe jogo, A ações do jogo, Y limpar cache de shader, X limpar cache do launcher, B (cai no
     /// genérico) fecha. Com o painel aberto: ↑/↓ escolhe opção, A confirma,
     /// B volta (ou cancela a cópia em andamento).
     /// </summary>
@@ -122,6 +123,9 @@ public partial class StorageManagerWindow : Window
                 return true;
             case GamepadAction.Downloads:
                 OpenShaderCachePanel();
+                return true;
+            case GamepadAction.GameDetails:   // X
+                OpenLauncherCachePanel();
                 return true;
             default:
                 return false;
@@ -500,6 +504,79 @@ public partial class StorageManagerWindow : Window
 
         if (_closeRequested) { Close(); return; }
         ShowPanel("Cache de shader", message, 0, ("OK", () => { ClosePanel(); RefreshDrives(); _ = MeasureShaderCacheAsync(); }));
+    }
+
+    // ---- Cache do launcher (0.29) ----------------------------------------------------
+
+    private static string LauncherDataRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HandheldLauncher");
+
+    private IReadOnlyList<HandheldLauncher.Core.Services.LauncherCacheCleaner.Category> _launcherCache =
+        Array.Empty<HandheldLauncher.Core.Services.LauncherCacheCleaner.Category>();
+
+    private async Task MeasureLauncherCacheAsync()
+    {
+        TxtLauncherCache.Text = "Calculando...";
+        try
+        {
+            _launcherCache = await Task.Run(() =>
+                HandheldLauncher.Core.Services.LauncherCacheCleaner.Scan(LauncherDataRoot, DateTime.UtcNow));
+            var bytes = _launcherCache.Sum(c => c.Bytes);
+            TxtLauncherCache.Text = _launcherCache.Count == 0
+                ? "Nada para limpar. Configurações, biblioteca e personalizações nunca entram aqui."
+                : $"{DiskUsage.FormatSize(bytes)} — informações baixadas, imagens de conquistas, logs antigos e sobras. Configurações e personalizações ficam.";
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[CACHE] Falha ao medir: {ex.Message}");
+            TxtLauncherCache.Text = "Não consegui medir o cache agora.";
+        }
+    }
+
+    private void OnClearLauncherCacheClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (!_panelOpen) OpenLauncherCachePanel();
+    }
+
+    private void OpenLauncherCachePanel()
+    {
+        if (_launcherCache.Count == 0)
+        {
+            ShowPanel("Cache do launcher", "Nada para limpar agora (ou ainda estou medindo).", 0, ("Voltar", ClosePanel));
+            return;
+        }
+        var body =
+            $"Apaga {DiskUsage.FormatSize(_launcherCache.Sum(c => c.Bytes))}:\n" +
+            string.Join("\n", _launcherCache.Select(c => $"• {c.Name} ({DiskUsage.FormatSize(c.Bytes)}): {c.Description}")) +
+            "\n\nNão toca em: configurações, biblioteca, capas dos jogos, receitas, TDP aprendido, diário de sessões, bateria e saves.";
+        ShowPanel("Limpar cache do launcher?", body, 0,
+            ("Cancelar", ClosePanel),
+            ("Sim, limpar", () => _ = RunLauncherCacheClearAsync()));
+    }
+
+    private async Task RunLauncherCacheClearAsync()
+    {
+        _busy = true;
+        ShowProgress("Limpando cache do launcher", "Apagando arquivos...", indeterminate: true);
+        string message;
+        try
+        {
+            var cats = _launcherCache;
+            var (freed, skipped) = await Task.Run(() =>
+                HandheldLauncher.Core.Services.LauncherCacheCleaner.Clean(LauncherDataRoot, cats));
+            DebugLog.Write($"[CACHE] Limpeza do launcher: {DiskUsage.FormatSize(freed)} liberados, {skipped} arquivo(s) pulados.");
+            message = $"{DiskUsage.FormatSize(freed)} liberados." +
+                      (skipped > 0 ? $" {skipped} arquivo(s) estavam em uso e ficaram." : "");
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[CACHE] Erro na limpeza: {ex}");
+            message = $"A limpeza parou com erro: {ex.Message}";
+        }
+        finally { _busy = false; }
+
+        if (_closeRequested) { Close(); return; }
+        ShowPanel("Cache do launcher", message, 0, ("OK", () => { ClosePanel(); RefreshDrives(); _ = MeasureLauncherCacheAsync(); }));
     }
 
     // ---- Abrir app externo -----------------------------------------------------------
