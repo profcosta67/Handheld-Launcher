@@ -102,6 +102,24 @@ public static class DebugLog
     }
 
     /// <summary>Grava agora tudo que está na fila (saída do app, crash, antes de copiar o log).</summary>
+    private const int MaxAgeDays = 7;
+    private static bool _ageChecked;
+
+    /// <summary>A primeira linha do log ("aaaa-MM-dd HH:mm:ss...") é anterior a <paramref name="limit"/>?</summary>
+    private static bool StartedBefore(string path, DateTime limit)
+    {
+        try
+        {
+            using var reader = new StreamReader(path);
+            var first = reader.ReadLine();
+            return first is { Length: >= 19 }
+                && DateTime.TryParseExact(first[..19], "yyyy-MM-dd HH:mm:ss",
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var started)
+                && started < limit;
+        }
+        catch { return false; }
+    }
+
     public static void Flush()
     {
         try
@@ -119,7 +137,11 @@ public static class DebugLog
                 // debug.old.log (o anterior é descartado). Ele nunca contém
                 // chaves/senhas, mas não há motivo pra guardar meses de histórico.
                 var info = new FileInfo(LogPath);
-                if (info.Exists && info.Length > 1024 * 1024)
+                // 0.29: também por idade — na primeira gravação de cada abertura, um log que começou
+                // há mais de 7 dias vira o debug.old.log (continua existindo só UMA cópia anterior).
+                var tooOld = !_ageChecked && info.Exists && StartedBefore(LogPath, DateTime.Now.AddDays(-MaxAgeDays));
+                _ageChecked = true;
+                if (info.Exists && (info.Length > 1024 * 1024 || tooOld))
                 {
                     File.Move(LogPath, Path.Combine(dir ?? string.Empty, "debug.old.log"), overwrite: true);
                 }
