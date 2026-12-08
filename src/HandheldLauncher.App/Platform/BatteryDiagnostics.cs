@@ -279,6 +279,17 @@ public static class BatteryDiagnostics
                         {
                             if (GetThreadTimes(h, out _, out _, out var kernel, out var user))
                                 d[(int)entry.th32ThreadID] = TimeSpan.FromTicks(kernel + user);
+                            // Nome que o .NET/Avalonia deu à thread (Thread.Name vira descrição no Windows).
+                            if (!OsThreadNames.ContainsKey((int)entry.th32ThreadID)
+                                && GetThreadDescription(h, out var desc) >= 0 && desc != IntPtr.Zero)
+                            {
+                                try
+                                {
+                                    var name = Marshal.PtrToStringUni(desc);
+                                    OsThreadNames[(int)entry.th32ThreadID] = string.IsNullOrWhiteSpace(name) ? "" : name!;
+                                }
+                                finally { LocalFree(desc); }
+                            }
                             else lastError = Marshal.GetLastWin32Error();
                         }
                         finally { CloseHandle(h); }
@@ -294,6 +305,13 @@ public static class BatteryDiagnostics
     }
 
     private const uint Th32csSnapThread = 0x00000004;
+    private static readonly Dictionary<int, string> OsThreadNames = new();
+
+    [DllImport("kernel32.dll")]
+    private static extern int GetThreadDescription(IntPtr thread, out IntPtr description);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr mem);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct THREADENTRY32
@@ -334,9 +352,16 @@ public static class BatteryDiagnostics
         var top = now.Select(kv => (Id: kv.Key, Delta: kv.Value - _threadCpuAtStart.GetValueOrDefault(kv.Key)))
             .Where(x => x.Delta > TimeSpan.Zero)
             .OrderByDescending(x => x.Delta)
-            .Take(6)
-            .Select(x => $"{ThreadNames.Get(x.Id) ?? $"thread {x.Id}"} {x.Delta.TotalSeconds / (seconds * cores) * 100:0.00}%")
-            .ToList();   // a lista era preguiçosa e só era calculada DEPOIS da troca abaixo: tudo dava zero
+            .Take(10)
+            .Select(x => $"{ThreadNames.Get(x.Id) ?? (OsThreadNames.TryGetValue(x.Id, out var os) && os.Length > 0 ? os : $"thread {x.Id}")} {x.Delta.TotalSeconds / (seconds * cores) * 100:0.00}%")
+            .ToList();
+        // Soma de todas as threads e quantas passaram de 0,05%: gasto espalhado (muitas threads
+        // acordando um pouco) não aparece nas 6 maiores.
+        var allDeltas = now.Select(kv => kv.Value - (_threadCpuAtStart.TryGetValue(kv.Key, out var b) ? b : TimeSpan.Zero))
+            .Where(d => d > TimeSpan.Zero).ToList();
+        var totalPct = allDeltas.Sum(d => d.TotalSeconds) / (seconds * cores) * 100;
+        var busy = allDeltas.Count(d => d.TotalSeconds / (seconds * cores) * 100 >= 0.05);
+        top.Add($"[todas as {now.Count} threads: {totalPct:0.00}%, {busy} acima de 0,05%]");   // a lista era preguiçosa e só era calculada DEPOIS da troca abaixo: tudo dava zero
         _threadCpuAtStart = now;
         var list = string.Join(", ", top);
         // GC: muita alocação vira trabalho do coletor (aparece como tempo de thread sem nome).
