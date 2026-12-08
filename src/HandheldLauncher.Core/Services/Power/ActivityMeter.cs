@@ -14,25 +14,43 @@ public static class ActivityMeter
     {
         public long Count;
         public long Ticks;
+        public long Bytes;
     }
 
     private static readonly ConcurrentDictionary<string, Counter> _counters = new(StringComparer.Ordinal);
 
     /// <summary>Mede o bloco até o Dispose: <c>using var _ = ActivityMeter.Measure("sensores");</c></summary>
-    public static Scope Measure(string name) => new(name, Stopwatch.GetTimestamp());
+    public static Scope Measure(string name) => new(name, Stopwatch.GetTimestamp(), GC.GetAllocatedBytesForCurrentThread());
 
     public readonly struct Scope : IDisposable
     {
         private readonly string _name;
         private readonly long _start;
+        private readonly long _startBytes;
 
-        internal Scope(string name, long start) { _name = name; _start = start; }
+        internal Scope(string name, long start, long startBytes) { _name = name; _start = start; _startBytes = startBytes; }
 
         public void Dispose()
         {
             if (_name is null) return;
             Add(_name, Stopwatch.GetTimestamp() - _start);
+            // 0.29: memória alocada pela função (mesma thread) — o launcher chegou a alocar GBs por
+            // minuto com jogo aberto, e o coletor de lixo é que gastava o processador.
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - _startBytes;
+            if (bytes > 0) Interlocked.Add(ref _counters.GetOrAdd(_name, _ => new Counter()).Bytes, bytes);
         }
+    }
+
+    /// <summary>Lê e zera só a memória alocada por função (bytes) desde a última leitura.</summary>
+    public static Dictionary<string, long> TakeAllocationSnapshot()
+    {
+        var result = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (name, c) in _counters)
+        {
+            var bytes = Interlocked.Exchange(ref c.Bytes, 0);
+            if (bytes > 0) result[name] = bytes;
+        }
+        return result;
     }
 
     /// <summary>Registra uma medição já feita (em ticks do Stopwatch).</summary>

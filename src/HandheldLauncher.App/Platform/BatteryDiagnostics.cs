@@ -360,7 +360,12 @@ public static class BatteryDiagnostics
             var states = string.Join(", ", r.ByState.Select(x => $"{x.State} {x.Minutes:0} min {x.AvgWatts:0.0} W"));
             var fx = string.Join(", ", r.Activities.Take(5).Select(a => $"{a.Name} {a.MsPerMinute:0} ms/min ({a.WakeupsPerMinute:0}x)"));
             var procs = string.Join(", ", r.TopProcesses.Take(6).Select(p => $"{p.Name} {p.CpuPercent:0.0}%"));
-            DebugLog.Write($"[BATERIA] Threads do launcher que mais gastaram: {DescribeThreads((s.Utc - _summaryStart).TotalSeconds + s.Seconds)}.");
+            var periodSeconds = (s.Utc - _summaryStart).TotalSeconds + s.Seconds;
+            DebugLog.Write($"[BATERIA] Threads do launcher que mais gastaram: {DescribeThreads(periodSeconds)}.");
+            var allocMins = Math.Max(periodSeconds / 60, 0.01);
+            var alloc = ActivityMeter.TakeAllocationSnapshot().OrderByDescending(kv => kv.Value).Take(6)
+                .Select(kv => $"{kv.Key} {kv.Value / allocMins / 1048576.0:0.0} MB/min");
+            DebugLog.Write($"[BATERIA] Memória alocada por função: {string.Join(", ", alloc)}.");
             DebugLog.Write($"[BATERIA] {r.BatteryMinutes:0} min: média {r.AvgWatts:0.0} W ({states}); launcher {r.LauncherCpuPercent:0.00}% do processador — {fx}. Processos: {procs}. Restante: Windows {s.WindowsRemainingMinutes:0} min, launcher {s.OurRemainingMinutes:0} min.");
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }

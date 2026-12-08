@@ -124,11 +124,18 @@ public partial class OverlayWindow
         if (parts.Length != 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)) return false;
         if (!int.TryParse(ReadDisplay().Hz, out var hz)) hz = 60;
         _hardwareService.SetDisplayMode(w, h, hz);
+        WaitDisplay(d => d.Res == wxh);
         NewQsPanel?.SelectResolution(wxh);
         if (OperatingSystem.IsWindows())
             Avalonia.Threading.DispatcherTimer.RunOnce(() => DisplayColorManager.ReapplyCurrent(), TimeSpan.FromMilliseconds(1500));
         Avalonia.Threading.DispatcherTimer.RunOnce(() => { UpdateScreenInfoText(); FitToScreen(); }, TimeSpan.FromMilliseconds(1200));
         return true;
+    }
+
+    /// <summary>Espera (até 1,5 s) a leitura da tela refletir a troca, para a conferência não dar falso "não conferido".</summary>
+    private void WaitDisplay(Func<(string? Res, string? Hz), bool> done)
+    {
+        for (var i = 0; i < 10 && !done(ReadDisplay()); i++) Thread.Sleep(150);
     }
 
     private bool WriteRecipeHz(string value)
@@ -138,6 +145,7 @@ public partial class OverlayWindow
         if (parts.Length != 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)
             || !int.TryParse(value, out var hz)) return false;
         _hardwareService.SetDisplayMode(w, h, hz);
+        WaitDisplay(d => d.Hz == value);   // a troca de Hz leva um instante para aparecer na leitura
         Avalonia.Threading.DispatcherTimer.RunOnce(UpdateScreenInfoText, TimeSpan.FromMilliseconds(1200));
         return true;
     }
