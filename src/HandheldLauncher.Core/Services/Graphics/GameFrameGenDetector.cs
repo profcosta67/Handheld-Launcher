@@ -28,9 +28,10 @@ public static class GameFrameGenDetector
             if (eq <= 0) continue;
             var key = line[..eq].Trim().Trim('"').ToLowerInvariant();
             if (Array.IndexOf(Keys, key) < 0) continue;
-            var value = line[(eq + 1)..].Trim().Trim('"').ToLowerInvariant();
+            var value = line[(eq + 1)..];
             var cut = value.IndexOfAny(new[] { '#', ';' });
-            if (cut >= 0) value = value[..cut].Trim();
+            if (cut >= 0) value = value[..cut];
+            value = value.Trim().Trim('"').Trim().ToLowerInvariant();
             var on = value is "1" or "true" or "on" or "yes" or "enabled";
             found = (found ?? false) || on;
         }
