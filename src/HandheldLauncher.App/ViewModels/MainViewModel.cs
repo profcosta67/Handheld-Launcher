@@ -538,7 +538,17 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
 
     public bool HasUpdateStatus => !string.IsNullOrEmpty(_updateStatusText);
     public bool IsUpdateReady => _updates?.IsUpdateReady ?? false;
-    public string? PendingUpdateVersion => _updates?.PendingVersionText;
+    /// <summary>0.29: tem versão nova (encontrada; baixa só quando a pessoa manda).</summary>
+    public bool IsUpdateAvailable => _updates?.IsUpdateAvailable ?? false;
+    public string? PendingUpdateVersion => _updates?.AvailableVersionText;
+
+    /// <summary>
+    /// 0.29: pedir a janela de atualização. Na abertura do launcher (e quando a pessoa manda
+    /// verificar) a janela aparece sozinha; nas verificações de fundo fica só o aviso ⬆.
+    /// </summary>
+    public event EventHandler? UpdateWindowRequested;
+
+    public void RequestUpdateWindow() { if (IsUpdateAvailable) UpdateWindowRequested?.Invoke(this, EventArgs.Empty); }
 
     public string AppVersionText
     {
@@ -560,24 +570,32 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     {
         if (_updates is not { IsInstalled: true }) return;
         await Task.Delay(TimeSpan.FromSeconds(20));
-        while (true) { await CheckForUpdatesAsync(userInitiated: false); await Task.Delay(TimeSpan.FromHours(6)); }
+        // 0.29: a primeira verificação (abertura) abre a janela "Atualizar / Mais tarde".
+        await CheckForUpdatesAsync(userInitiated: false, showWindow: true);
+        while (true) { await Task.Delay(TimeSpan.FromHours(6)); await CheckForUpdatesAsync(userInitiated: false); }
     }
 
-    public async Task CheckForUpdatesAsync(bool userInitiated)
+    public Task CheckForUpdatesAsync(bool userInitiated) => CheckForUpdatesAsync(userInitiated, showWindow: userInitiated);
+
+    private UpdateService.CheckResult? _lastUpdateCheck;
+
+    public async Task CheckForUpdatesAsync(bool userInitiated, bool showWindow)
     {
-        if (_updates is not { IsInstalled: true } || IsUpdateReady || (!userInitiated && RunningGame is not null)) return;
-        if (userInitiated) UpdateStatusText = "Verificando atualizações…";
-        var version = await _updates.CheckAndDownloadAsync();
-        if (version is not null)
+        if (_updates is not { IsInstalled: true } || (!userInitiated && RunningGame is not null)) return;
+        if (userInitiated && !IsUpdateAvailable) UpdateStatusText = "Verificando atualizações…";
+        var result = await _updates.CheckAsync();
+        _lastUpdateCheck = result;
+        if (result.Version is not null)
         {
-            UpdateStatusText = $"⬆ v{version} pronta — toque pra reiniciar";
-            OnPropertyChanged(nameof(IsUpdateReady)); OnPropertyChanged(nameof(PendingUpdateVersion));
+            UpdateStatusText = $"⬆ v{result.Version} disponível — toque pra atualizar";
+            OnPropertyChanged(nameof(IsUpdateReady)); OnPropertyChanged(nameof(IsUpdateAvailable)); OnPropertyChanged(nameof(PendingUpdateVersion));
+            if (showWindow && RunningGame is null) RequestUpdateWindow();
         }
         else if (userInitiated)
         {
-            UpdateStatusText = "Já está na versão mais recente (ou sem internet).";
-            await Task.Delay(TimeSpan.FromSeconds(5));
-            if (!IsUpdateReady) UpdateStatusText = string.Empty;
+            UpdateStatusText = result.Message;
+            await Task.Delay(TimeSpan.FromSeconds(result.Failed ? 8 : 5));
+            if (!IsUpdateAvailable) UpdateStatusText = string.Empty;
         }
     }
 
@@ -585,11 +603,12 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     {
         if (_updates is not { IsInstalled: true }) return "Atualização automática só funciona no launcher instalado pelo Setup.exe.";
         await CheckForUpdatesAsync(userInitiated: true);
-        return IsUpdateReady ? $"v{PendingUpdateVersion} baixada — feche as Configurações e toque em ⬆ na barra de cima (ou no menu) pra reiniciar." : "Você já está na versão mais recente (ou sem internet).";
+        if (IsUpdateAvailable) return $"v{PendingUpdateVersion} disponível — feche as Configurações para atualizar.";
+        return _lastUpdateCheck?.Message ?? "Você já está na versão mais recente.";
     }
 
     public bool UpdatesInstalled => _updates is { IsInstalled: true };
-    public string UpdateWindowVersionText => $"Versão v{PendingUpdateVersion} pronta pra instalar";
+    public string UpdateWindowVersionText => $"Versão v{PendingUpdateVersion} disponível · você está na v{_updates?.CurrentVersionText}";
 
     public string PendingUpdateNotesText
     {
@@ -613,6 +632,29 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
 
     public bool UpdateBlockedByRunningGame => RunningGame is not null;
     public bool CanApplyUpdateNow => RunningGame is null;
+
+    /// <summary>
+    /// 0.29: baixa (com progresso 0–100) e, se deu certo e não há jogo aberto, instala e
+    /// reinicia. Devolve false se não conseguiu baixar ou se um jogo abriu no meio.
+    /// </summary>
+    public async Task<bool> DownloadAndApplyUpdateAsync(Action<int> progress)
+    {
+        if (_updates is null || !IsUpdateAvailable) return false;
+        if (RunningGame is not null) { UpdateStatusText = $"⬆ v{PendingUpdateVersion} disponível — feche o jogo antes de atualizar"; return false; }
+        UpdateStatusText = $"Baixando v{PendingUpdateVersion}…";
+        var ok = await _updates.DownloadAsync(progress);
+        if (!ok)
+        {
+            UpdateStatusText = $"⬆ Não consegui baixar a v{PendingUpdateVersion} — toque pra tentar de novo";
+            return false;
+        }
+        OnPropertyChanged(nameof(IsUpdateReady));
+        if (RunningGame is not null) { UpdateStatusText = $"⬆ v{PendingUpdateVersion} pronta — feche o jogo para instalar"; return false; }
+        progress(100);
+        await Task.Delay(TimeSpan.FromSeconds(1));   // deixa o "Instalando…" aparecer antes de o processo sair
+        ApplyUpdate();
+        return true;
+    }
 
     public void ApplyUpdate()
     {

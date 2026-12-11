@@ -270,7 +270,7 @@ public sealed partial class MainViewModel
 
             case GlobalMenuPage.Updates:
                 GlobalMenuTitle = "Atualizações";
-                if (_updates is { IsInstalled: true } && !IsUpdateReady) Add("🔄 Verificar launcher", () => _ = CheckForUpdatesAsync(userInitiated: true));
+                if (_updates is { IsInstalled: true } && !IsUpdateAvailable) Add("🔄 Verificar launcher", () => _ = CheckForUpdatesAsync(userInitiated: true));
                 Add("🪟 Windows e drivers", () => SystemUpdateRequested?.Invoke(this, EventArgs.Empty));
                 Add("🛠 Driver manual (.inf)", () => DriverUpdateRequested?.Invoke(this, EventArgs.Empty));
                 break;
@@ -323,7 +323,7 @@ public sealed partial class MainViewModel
 
             default:
                 GlobalMenuTitle = "Menu"; Add("🎮 Quick Settings", () => OpenOverlayRequested?.Invoke(this, EventArgs.Empty));
-                if (IsUpdateReady) Add(RunningGame is null ? "⬆ Atualizar agora" : "⬆ Atualização pronta (feche o jogo)", ApplyUpdate);
+                if (IsUpdateAvailable) Add(RunningGame is null ? $"⬆ Atualizar para v{PendingUpdateVersion}" : "⬆ Atualização disponível (feche o jogo)", RequestUpdateWindow);
                 if (RunningGame is not null) Add("⏹ Fechar o jogo", CloseRunningGame);
                 Folder("📚 Biblioteca", GlobalMenuPage.Library); Folder("📊 HUD", GlobalMenuPage.Hud);
                 Folder("📋 Receitas", GlobalMenuPage.Recipes);
@@ -356,7 +356,7 @@ public sealed partial class MainViewModel
             GlobalMenuPage.Hud => "No jogo: L3+R3 (ou Ctrl+Alt+O) troca o HUD",
             GlobalMenuPage.Recipes => "A liga/desliga · detalhes na aba Receita do jogo",
             GlobalMenuPage.Updates when _updates is { IsInstalled: true } => $"Versão atual: v{_updates.CurrentVersionText}",
-            GlobalMenuPage.Root when IsUpdateReady => $"Nova versão pronta: v{PendingUpdateVersion}",
+            GlobalMenuPage.Root when IsUpdateAvailable => $"Nova versão disponível: v{PendingUpdateVersion}",
             GlobalMenuPage.Root when RunningGame is not null => $"Jogando: {RunningGame.Title}",
             _ => string.Empty,
         };

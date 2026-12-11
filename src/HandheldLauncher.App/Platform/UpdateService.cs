@@ -106,6 +106,9 @@ public sealed class UpdateService
     /// <summary>Já baixou uma versão nova e só falta reiniciar.</summary>
     public bool IsUpdateReady => _pending is not null;
 
+    /// <summary>0.29: achou uma versão nova (baixada ou não).</summary>
+    public bool IsUpdateAvailable => _found is not null || _pending is not null;
+
     /// <summary>Versão baixada e pronta pra aplicar (ex: "1.2.4"), ou null.</summary>
     public string? PendingVersionText
     {
@@ -116,93 +119,181 @@ public sealed class UpdateService
         }
     }
 
-    /// <summary>
-    /// "O que há de novo" da versão baixada, em markdown simples — vem do
-    /// mesmo release-notes/X.Y.Z.md que o workflow já escreve pra cada
-    /// versão, agora também embutido no pacote Velopack (ver
-    /// release.yml, passo "Empacotar" → --releaseNotes). Null/vazio numa
-    /// versão sem notas (ou empacotada antes desta leva, v0.9.6) — a
-    /// UpdateWindow trata isso mostrando só o número da versão.
-    /// </summary>
-    public string? PendingReleaseNotesMarkdown
+    /// <summary>0.29: versão nova encontrada (ainda não baixada) ou já baixada.</summary>
+    public string? AvailableVersionText
     {
         get
         {
-            try { return _pending?.TargetFullRelease.NotesMarkdown; }
+            try { return (_pending ?? _found)?.TargetFullRelease.Version.ToString(); }
             catch { return null; }
         }
     }
 
     /// <summary>
-    /// Pergunta ao GitHub se tem versão nova e, se tiver, baixa. Devolve a
-    /// versão nova baixada ("1.2.4") ou null se já está atualizado, não é
-    /// uma instalação Velopack, ou deu qualquer erro (sem internet, API do
-    /// GitHub fora do ar, limite de requisições...) — erro de atualização
-    /// nunca pode incomodar quem só quer jogar, então só vira null.
+    /// "O que há de novo" da versão encontrada, em markdown simples — vem do
+    /// release-notes/X.Y.Z.md embutido no feed do Velopack (releases.*.json
+    /// traz as notas, então dá pra mostrar ANTES de baixar).
     /// </summary>
-    public async Task<string?> CheckAndDownloadAsync(CancellationToken cancellationToken = default)
+    public string? PendingReleaseNotesMarkdown
+    {
+        get
+        {
+            try { return (_pending ?? _found)?.TargetFullRelease.NotesMarkdown; }
+            catch { return null; }
+        }
+    }
+
+    private UpdateInfo? _found;
+    private UpdateManager? _foundManager;
+    private readonly HandheldLauncher.Core.Services.Updates.RateLimitBackoff _apiBackoff = new();
+    private static readonly HttpClient AtomHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    /// <summary>0.29: resultado de uma verificação, para a tela dizer a verdade.</summary>
+    public sealed record CheckResult(string? Version, bool Failed, DateTime? RateLimitedUntilLocal, string Message);
+
+    /// <summary>
+    /// 0.29 — Só PERGUNTA se tem versão nova (não baixa mais sozinho): quem decide baixar é
+    /// a pessoa, na janela de atualização. Primeiro pelo Atom das releases + arquivos em
+    /// github.com/.../releases/download/&lt;tag&gt;/ (fora do limite de ~60 consultas/hora da API);
+    /// se isso falhar, pela API (GithubSource), respeitando uma espera de 1 h depois de "rate limit".
+    /// </summary>
+    public async Task<CheckResult> CheckAsync(CancellationToken cancellationToken = default)
     {
         if (_manager is null || !IsInstalled)
         {
             RecordCheck("não verificado — launcher não está numa instalação com atualização automática", ok: true);
-            return null;
+            return new CheckResult(null, false, null, "Atualização automática só funciona no launcher instalado pelo Setup.exe.");
         }
-        if (_pending is not null) return PendingVersionText;
+        if (_pending is not null || _found is not null)
+            return new CheckResult(AvailableVersionText, false, null, $"v{AvailableVersionText} disponível.");
 
+        (UpdateInfo? Info, UpdateManager? Manager)? result = null;
         try
         {
-            var info = await _manager.CheckForUpdatesAsync();
-            var manager = _manager;
-
-            // Canal beta: "o mais recente vale", seja beta ou oficial.
-            if (_stableManager is not null)
-            {
-                UpdateInfo? stableInfo = null;
-                try { stableInfo = await _stableManager.CheckForUpdatesAsync(); }
-                catch (Exception ex) { DebugLog.Write($"[UPDATE] Canal oficial (a partir do beta): {ex.GetType().Name}: {ex.Message}"); }
-
-                if (stableInfo is not null && (info is null || IsNewer(stableInfo, info)))
-                {
-                    DebugLog.Write($"[UPDATE] Canal beta: a versão oficial {stableInfo.TargetFullRelease.Version} é a mais recente"
-                        + (info is null ? "." : $" (a beta mais nova é {info.TargetFullRelease.Version})."));
-                    info = stableInfo;
-                    manager = _stableManager;
-                }
-            }
-
-            // v0.18.2 — correção do "vaivém" beta ↔ oficial (2ª vez relatado pelo
-            // usuário: "duas instâncias brigando pra atualizar"). Causa: o canal
-            // beta tem AllowVersionDowngrade=true, então logo depois de sair uma
-            // oficial X.Y.Z, a beta mais nova (X.Y.Z-beta.N, que pelo SemVer é
-            // MENOR) era oferecida como "atualização" → o aparelho descia pra
-            // beta → na checagem seguinte o canal oficial oferecia X.Y.Z de novo
-            // → sobe → desce... Regra agora: só aplica o que for MAIS NOVO que a
-            // versão instalada, venha de qual canal vier.
-            if (info is not null && !IsNewerThanInstalled(info, _manager.CurrentVersion))
-            {
-                DebugLog.Write($"[UPDATE] Ignorando {info.TargetFullRelease.Version}: não é mais nova que a instalada ({_manager.CurrentVersion}) — evita o vaivém beta ↔ oficial.");
-                info = null;
-            }
-
-            if (info is null)
-            {
-                RecordCheck("nenhuma versão nova", ok: true);
-                return null;
-            }
-
-            await manager.DownloadUpdatesAsync(info);
-            _pending = info;
-            _pendingManager = manager;
-            RecordCheck($"versão {PendingVersionText} baixada, pronta pra instalar", ok: true);
-            return PendingVersionText;
+            result = await CheckViaAtomAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            // v0.16.2: continua sem incomodar quem só quer jogar, mas agora
-            // deixa rastro — antes a falha sumia sem log nenhum.
-            DebugLog.Write($"[UPDATE] Falha ao verificar/baixar atualização: {ex.GetType().Name}: {ex.Message}");
-            RecordCheck($"falhou ({ex.Message})", ok: false);
-            return null;
+            DebugLog.Write($"[UPDATE] Busca sem API (releases.atom) falhou: {ex.GetType().Name}: {ex.Message} — tentando pela API.");
+        }
+
+        if (result is null)
+        {
+            if (_apiBackoff.BlockedUntil(DateTime.UtcNow) is { } until)
+            {
+                var local = until.ToLocalTime();
+                RecordCheck($"API do GitHub em espera até {local:HH:mm} (limite de consultas)", ok: false);
+                return new CheckResult(null, true, local, $"O GitHub limitou as buscas desta rede. Tente de novo depois das {local:HH:mm}.");
+            }
+            try
+            {
+                result = await CheckViaApiAsync();
+                _apiBackoff.Clear();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Write($"[UPDATE] Falha ao verificar atualização: {ex.GetType().Name}: {ex.Message}");
+                if (HandheldLauncher.Core.Services.Updates.RateLimitBackoff.IsRateLimit(ex))
+                {
+                    _apiBackoff.Hit(DateTime.UtcNow);
+                    var local = _apiBackoff.BlockedUntil(DateTime.UtcNow)!.Value.ToLocalTime();
+                    RecordCheck($"falhou: limite de consultas do GitHub (próxima tentativa pela API depois das {local:HH:mm})", ok: false);
+                    return new CheckResult(null, true, local, $"O GitHub limitou as buscas desta rede. Tente de novo depois das {local:HH:mm}.");
+                }
+                RecordCheck($"falhou ({ex.Message})", ok: false);
+                return new CheckResult(null, true, null, "Não consegui verificar agora (sem internet ou GitHub fora do ar).");
+            }
+        }
+
+        var (info, manager) = result.Value;
+
+        // v0.18.2 — só oferece o que for MAIS NOVO que a instalada (evita o vaivém beta ↔ oficial).
+        if (info is not null && !IsNewerThanInstalled(info, _manager.CurrentVersion))
+        {
+            DebugLog.Write($"[UPDATE] Ignorando {info.TargetFullRelease.Version}: não é mais nova que a instalada ({_manager.CurrentVersion}) — evita o vaivém beta ↔ oficial.");
+            info = null;
+        }
+
+        if (info is null || manager is null)
+        {
+            RecordCheck("nenhuma versão nova", ok: true);
+            return new CheckResult(null, false, null, "Você já está na versão mais recente.");
+        }
+
+        _found = info;
+        _foundManager = manager;
+        RecordCheck($"versão {AvailableVersionText} disponível", ok: true);
+        return new CheckResult(AvailableVersionText, false, null, $"v{AvailableVersionText} disponível.");
+    }
+
+    /// <summary>Atom das releases → tag mais nova → feed e pacote direto do download da tag.</summary>
+    private async Task<(UpdateInfo?, UpdateManager?)?> CheckViaAtomAsync(CancellationToken ct)
+    {
+        var atom = await AtomHttp.GetStringAsync(RepoUrl + "/releases.atom", ct);
+        var tags = HandheldLauncher.Core.Services.Updates.ReleaseTags.FromAtom(atom);
+        if (tags.Count == 0) throw new InvalidOperationException("releases.atom sem nenhuma tag");
+
+        UpdateInfo? best = null;
+        UpdateManager? bestManager = null;
+
+        async Task Try(string? tag, string channel)
+        {
+            if (tag is null) return;
+            var mgr = new UpdateManager(new SimpleWebSource($"{RepoUrl}/releases/download/{tag}/"),
+                new UpdateOptions { ExplicitChannel = channel, AllowVersionDowngrade = channel == "beta" });
+            var info = await mgr.CheckForUpdatesAsync();
+            DebugLog.Write($"[UPDATE] Sem API: tag {tag} (canal {channel}) → {(info is null ? "nada novo" : info.TargetFullRelease.Version.ToString())}");
+            if (info is not null && (best is null || IsNewer(info, best))) { best = info; bestManager = mgr; }
+        }
+
+        if (IsBetaChannel) await Try(HandheldLauncher.Core.Services.Updates.ReleaseTags.Newest(tags, beta: true), "beta");
+        // Canal oficial ("win"). No canal beta ele também é olhado: a oficial mais nova vence a beta.
+        await Try(HandheldLauncher.Core.Services.Updates.ReleaseTags.Newest(tags, beta: false), "win");
+        return (best, bestManager);
+    }
+
+    /// <summary>Caminho antigo, pela API do GitHub (GithubSource).</summary>
+    private async Task<(UpdateInfo?, UpdateManager?)> CheckViaApiAsync()
+    {
+        var info = await _manager!.CheckForUpdatesAsync();
+        var manager = _manager;
+        if (_stableManager is not null)
+        {
+            UpdateInfo? stableInfo = null;
+            try { stableInfo = await _stableManager.CheckForUpdatesAsync(); }
+            catch (Exception ex) { DebugLog.Write($"[UPDATE] Canal oficial (a partir do beta): {ex.GetType().Name}: {ex.Message}"); }
+            if (stableInfo is not null && (info is null || IsNewer(stableInfo, info)))
+            {
+                DebugLog.Write($"[UPDATE] Canal beta: a versão oficial {stableInfo.TargetFullRelease.Version} é a mais recente"
+                    + (info is null ? "." : $" (a beta mais nova é {info.TargetFullRelease.Version})."));
+                info = stableInfo;
+                manager = _stableManager;
+            }
+        }
+        return (info, manager);
+    }
+
+    /// <summary>
+    /// 0.29 — Baixa a versão encontrada, avisando o progresso (0–100). True quando terminou e
+    /// está pronta para <see cref="ApplyAndRestart"/>.
+    /// </summary>
+    public async Task<bool> DownloadAsync(Action<int>? progress, CancellationToken cancellationToken = default)
+    {
+        if (_pending is not null) { progress?.Invoke(100); return true; }
+        if (_found is null || _foundManager is null) return false;
+        try
+        {
+            await _foundManager.DownloadUpdatesAsync(_found, p => progress?.Invoke(Math.Clamp(p, 0, 100)));
+            _pending = _found;
+            _pendingManager = _foundManager;
+            RecordCheck($"versão {PendingVersionText} baixada, pronta pra instalar", ok: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[UPDATE] Falha ao baixar {AvailableVersionText}: {ex.GetType().Name}: {ex.Message}");
+            RecordCheck($"falhou ao baixar ({ex.Message})", ok: false);
+            return false;
         }
     }
 

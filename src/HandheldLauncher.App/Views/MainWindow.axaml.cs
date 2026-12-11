@@ -595,6 +595,7 @@ public partial class MainWindow : Window
         vm.AddGameRequested += (_, _) => _ = OpenAddGameDialogAsync(vm);
         vm.EditGameRequested += (_, game) => _ = OpenEditGameDialogAsync(vm, game);
         vm.RecipeNotesRequested += (_, game) => _ = OpenRecipeNotesDialogAsync(vm, game);
+        vm.UpdateWindowRequested += (_, _) => Dispatcher.UIThread.Post(() => _ = OpenUpdateDialogAsync(vm));
         vm.LayoutPickerRequested += (_, _) => _ = OpenLayoutPickerAsync();
         vm.SettingsRequested += (_, _) => _ = OpenSettingsDialogAsync(vm);
         vm.SystemUpdateRequested += (_, _) => _ = OpenSystemUpdateDialogAsync();

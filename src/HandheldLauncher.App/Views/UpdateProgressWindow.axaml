@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:HandheldLauncher.App.Views"
+        x:Class="HandheldLauncher.App.Views.UpdateProgressWindow"
+        Title="Atualizando"
+        Width="280" Height="300"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+
+  <!-- 0.29: progresso da atualização em anel, com o percentual no meio. -->
+  <Border CornerRadius="{DynamicResource RadiusLarge}" Background="{DynamicResource SurfaceBrush}"
+          BorderBrush="{DynamicResource SurfaceRaisedBrush}" BorderThickness="1" Padding="24">
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="16">
+      <Grid Width="150" Height="150" HorizontalAlignment="Center">
+        <views:ProgressRing x:Name="Ring" Thickness="12" Stroke="{DynamicResource AccentBrush}" />
+        <TextBlock x:Name="PercentText" Text="0%" FontSize="34" FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock x:Name="CaptionText" Text="Baixando atualização" FontSize="{DynamicResource TextBody}"
+                 FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+                 HorizontalAlignment="Center" TextAlignment="Center" />
+      <TextBlock x:Name="VersionText" Classes="subtle" FontSize="{DynamicResource TextCaption}"
+                 HorizontalAlignment="Center" TextAlignment="Center" />
+    </StackPanel>
+  </Border>
+</Window>
