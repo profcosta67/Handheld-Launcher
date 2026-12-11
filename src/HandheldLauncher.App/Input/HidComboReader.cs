@@ -402,7 +402,8 @@ internal static unsafe class HidComboReader
             // 0.29 (09/12: o QS não abriu no ZA e o log não tinha nenhum L3+R3): cada clique
             // de analógico entra no log, mesmo depois do limite de 60 mudanças de botões,
             // para separar "o controle não mandou" de "o launcher não abriu".
-            if ((hasL3 && !device.LastL3) || (hasR3 && !device.LastR3))
+            // Só controles no padrão XInput: nos outros os botões 9/10 são outra coisa (Share/Options).
+            if (device.IsXInputCompatible && ((hasL3 && !device.LastL3) || (hasR3 && !device.LastR3)))
             {
                 Interlocked.Increment(ref StickClicksSinceHeartbeat);
                 if (StickLog.Allow(DateTime.UtcNow))
