@@ -23,7 +23,7 @@ public partial class UpdateWindow : Window
 
     private void OnLaterClick(object? sender, RoutedEventArgs e)
     {
-        Close();
+        Close(false);
     }
 
     private void OnOpenGitHubClick(object? sender, RoutedEventArgs e)
@@ -40,8 +40,7 @@ public partial class UpdateWindow : Window
 
     private void OnUpdateNowClick(object? sender, RoutedEventArgs e)
     {
-        // Chama a lógica de aplicar a atualização no MainViewModel
-        _viewModel?.ApplyUpdate(); 
-        Close();
+        // 0.29: quem baixa e instala é a MainWindow, com o anel de progresso.
+        Close(true);
     }
 }

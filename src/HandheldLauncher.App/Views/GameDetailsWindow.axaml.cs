@@ -148,6 +148,7 @@ public partial class GameDetailsWindow : Window
         if (Vm is not { } vm || !vm.HasSectionAction) return;
         if (vm.IsMediaSection && vm.StorePageUrl is { } url) OpenExternal(url);
         else if (vm.IsFilesSection && vm.CanOpenGameFolder && vm.GameFolderPath is { } folder) OpenExternal(folder);
+        else if (vm.IsRecipeSection && vm.HasRecipe) vm.ToggleRecipe();
     }
 
     private void OpenExternal(string target)

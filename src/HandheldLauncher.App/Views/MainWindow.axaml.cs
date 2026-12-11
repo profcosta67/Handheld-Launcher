@@ -564,6 +564,12 @@ public partial class MainWindow : Window
             {
                 DebugLog.Write("[OVERLAY] Criando OverlayWindow na inicialização (restaura TDP/ventoinha).");
                 _overlayWindow = new OverlayWindow(vm, _hidHideService);
+                // 0.29: receita que ficou aplicada (launcher fechou ou caiu com o jogo aberto) é
+                // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
+                DispatcherTimer.RunOnce(() =>
+                {
+                    if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
+                }, TimeSpan.FromSeconds(6));
             }
             catch (Exception ex)
             {
@@ -588,6 +594,8 @@ public partial class MainWindow : Window
 
         vm.AddGameRequested += (_, _) => _ = OpenAddGameDialogAsync(vm);
         vm.EditGameRequested += (_, game) => _ = OpenEditGameDialogAsync(vm, game);
+        vm.RecipeNotesRequested += (_, game) => _ = OpenRecipeNotesDialogAsync(vm, game);
+        vm.UpdateWindowRequested += (_, _) => Dispatcher.UIThread.Post(() => _ = OpenUpdateDialogAsync(vm));
         vm.LayoutPickerRequested += (_, _) => _ = OpenLayoutPickerAsync();
         vm.SettingsRequested += (_, _) => _ = OpenSettingsDialogAsync(vm);
         vm.SystemUpdateRequested += (_, _) => _ = OpenSystemUpdateDialogAsync();
@@ -770,10 +778,13 @@ public partial class MainWindow : Window
                 if (vm.RunningGame is not null)
                 {
                     if (IsVisible) MinimizeToTray();
+                    ApplyRecipeForRunningGame(vm);
                 }
                 else
                 {
                     DebugLog.Write("[JOGO] Jogo fechou — restaurando launcher.");
+                    _overlayWindow?.RestoreRecipe("jogo fechou");
+                    vm.RefreshRecipeBadges();   // 0.29: pode ter salvado uma receita no QS
                     if (!IsVisible) RestoreFromTray();
                     StartRenderCheckAfterGame();
                 }

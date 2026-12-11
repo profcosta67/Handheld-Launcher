@@ -26,14 +26,73 @@ namespace HandheldLauncher.App.Views;
 // Extraído de MainWindow.axaml.cs (v0.16) — nenhuma mudança de comportamento.
 public partial class MainWindow : Window
 {
-    private void OnUpdateBadgeClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is MainViewModel vm) _ = OpenUpdateDialogAsync(vm); }
+    private void OnUpdateBadgeClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        // 0.29: depois de um download que falhou, "toque pra tentar de novo" procura outra vez.
+        if (vm.IsUpdateAvailable) _ = OpenUpdateDialogAsync(vm);
+        else _ = vm.CheckForUpdatesAsync(userInitiated: true);
+    }
 
+    private bool _updatePromptPending;
+    private bool _updateRunning;
+
+    /// <summary>
+    /// 0.29: janela "Nova versão disponível" (Atualizar agora / Mais tarde). Abre sozinha na
+    /// abertura do launcher quando há versão nova; com outro diálogo aberto, espera ele fechar.
+    /// </summary>
     private async Task OpenUpdateDialogAsync(MainViewModel vm)
     {
-        if (!vm.IsUpdateReady) return;
+        if (!vm.IsUpdateAvailable || _updateRunning) return;
+        if (_activeDialog is not null || !IsVisible || WindowState == WindowState.Minimized) { _updatePromptPending = true; return; }
+        _updatePromptPending = false;
         var dialog = new UpdateWindow(vm);
         _activeDialog = dialog;
-        try { await dialog.ShowDialog(this); } finally { _activeDialog = null; }
+        bool update;
+        try { update = await dialog.ShowDialog<bool>(this); } finally { _activeDialog = null; }
+        if (update) await RunUpdateWithProgressAsync(vm);
+        else DebugLog.Write($"[UPDATE] v{vm.PendingUpdateVersion}: pessoa escolheu 'Mais tarde'.");
+    }
+
+    /// <summary>Se a janela de atualização ficou esperando outro diálogo fechar, abre agora.</summary>
+    private void ShowPendingUpdatePrompt(MainViewModel vm)
+    {
+        if (_updatePromptPending) Dispatcher.UIThread.Post(() => _ = OpenUpdateDialogAsync(vm), DispatcherPriority.Background);
+    }
+
+    /// <summary>0.29: baixa com o anel de progresso na tela e instala (o launcher reabre sozinho).</summary>
+    private async Task RunUpdateWithProgressAsync(MainViewModel vm)
+    {
+        if (_updateRunning) return;
+        _updateRunning = true;
+        var popup = new UpdateProgressWindow(vm.PendingUpdateVersion);
+        using var cancel = new CancellationTokenSource();
+        popup.CancelRequested += (_, _) =>
+        {
+            DebugLog.Write("[UPDATE] Download cancelado pela pessoa (janela de progresso fechada).");
+            try { cancel.Cancel(); } catch (ObjectDisposedException) { }
+        };
+        try
+        {
+            popup.Show(this);
+            DebugLog.Write($"[UPDATE] Baixando v{vm.PendingUpdateVersion} (pedido na janela de atualização).");
+            var lastLogged = -1;
+            var ok = await vm.DownloadAndApplyUpdateAsync(p => Dispatcher.UIThread.Post(() =>
+            {
+                popup.SetProgress(p);
+                if (p / 25 != lastLogged / 25) { lastLogged = p; DebugLog.Write($"[UPDATE] Download {p}%"); }
+            }), cancel.Token);
+            if (ok) return;   // o processo sai em seguida (o anel já mostra "Instalando…")
+            popup.ShowFailed("Não deu para atualizar agora");
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            popup.CloseForReal();
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[UPDATE] Erro na atualização com progresso: {ex.Message}");
+            popup.CloseForReal();
+        }
+        finally { _updateRunning = false; }
     }
 
     private void OnInstallOwnedGameClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -89,6 +148,21 @@ public partial class MainWindow : Window
         if (!saved) return; vm.ApplyEntryEdits(game, dialog.EditedTitle, dialog.IsApplication);
     }
 
+    /// <summary>0.29: ☰ → 📋 Receita → 📝 Notas.</summary>
+    private async Task OpenRecipeNotesDialogAsync(MainViewModel vm, GameEntry game)
+    {
+        var store = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared;
+        var recipe = store.Get(game.Id);
+        if (recipe is null) return;
+        var dialog = new RecipeNotesWindow(game.TitleOverride ?? game.Title, recipe.Notes); _activeDialog = dialog; dialog.Topmost = true;
+        bool saved; try { saved = await dialog.ShowDialog<bool>(this); } finally { _activeDialog = null; }
+        if (!saved) return;
+        recipe = store.Get(game.Id) ?? recipe;   // relê: pode ter mudado com o diálogo aberto
+        recipe.Notes = dialog.Notes;
+        if (store.Save(recipe)) DebugLog.Write($"[RECEITA] Notas de '{game.Title}' salvas ({recipe.Notes.Length} caracteres).");
+        else DebugLog.Write($"[RECEITA] Não consegui gravar as notas de '{game.Title}'.");
+    }
+
     private async Task OpenSettingsDialogAsync(MainViewModel vm)
     {
         var settingsVm = new SettingsViewModel(_syncthingService);
@@ -111,6 +185,7 @@ public partial class MainWindow : Window
         }
         ApplyAppearance(vm, AppSettingsStore.Load());
         vm.RefreshArtworkState();
+        ShowPendingUpdatePrompt(vm);   // 0.29: "Procurar atualizações" achou versão nova
     }
 
     private async Task OpenGameDetailsDialogAsync(MainViewModel vm, GameEntry game)
@@ -133,6 +208,7 @@ public partial class MainWindow : Window
             _activeDialog = null;
             if (dialog.OpenedExternalApp && IsVisible) Topmost = wasTopmost;
         }
+        vm.RefreshRecipeBadges();   // 0.29: a aba Receita pode ter ligado/desligado/apagado
 
         switch (dialog.Result)
         {

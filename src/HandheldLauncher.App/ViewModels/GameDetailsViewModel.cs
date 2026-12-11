@@ -31,7 +31,7 @@ public sealed class GameDetailsViewModel : ViewModelBase
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "HandheldLauncher", "artwork", "achievements");
 
-    public static readonly string[] SectionNames = ["Visão geral", "Conquistas", "Mídia", "Desempenho", "Arquivos"];
+    public static readonly string[] SectionNames = ["Visão geral", "Conquistas", "Mídia", "Desempenho", "Arquivos", "Receita"];
 
     private const int MaxScreenshots = 6;
 
@@ -41,6 +41,7 @@ public sealed class GameDetailsViewModel : ViewModelBase
     public GameDetailsViewModel(GameEntry game, ISteamOwnedGamesClient? ownedGames, ISteamAchievementsClient? achievements)
     {
         Game = game;
+        LoadRecipe();
         _ownedGames = ownedGames;
         _achievements = achievements;
         Achievements = new ObservableCollection<AchievementItemViewModel>();
@@ -90,6 +91,7 @@ public sealed class GameDetailsViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsMediaSection));
             OnPropertyChanged(nameof(IsPerformanceSection));
             OnPropertyChanged(nameof(IsFilesSection));
+            OnPropertyChanged(nameof(IsRecipeSection));
             OnPropertyChanged(nameof(SectionActionLabel));
             OnPropertyChanged(nameof(HasSectionAction));
         }
@@ -100,11 +102,65 @@ public sealed class GameDetailsViewModel : ViewModelBase
     public bool IsMediaSection => SectionIndex == 2;
     public bool IsPerformanceSection => SectionIndex == 3;
     public bool IsFilesSection => SectionIndex == 4;
+    public bool IsRecipeSection => SectionIndex == 5;
+
+    // ---- 0.29: Receita do jogo ----
+    public bool HasRecipe { get; private set; }
+    public bool HasNoRecipe => !HasRecipe;
+    public bool RecipeEnabled { get; private set; }
+    public string RecipeStateText { get; private set; } = "";
+    public IReadOnlyList<RecipeRow> RecipeRows { get; private set; } = Array.Empty<RecipeRow>();
+    public string RecipeNotes { get; private set; } = "";
+    public bool HasRecipeNotes => RecipeNotes.Length > 0;
+
+    public void LoadRecipe()
+    {
+        var r = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(Game.Id);
+        HasRecipe = r is not null && !r.IsEmpty;
+        RecipeEnabled = r?.Enabled ?? false;
+        RecipeStateText = !HasRecipe ? ""
+            : RecipeEnabled ? "Ligada: aplicada ao abrir o jogo e desfeita ao fechar."
+            : "Desligada: fica guardada, mas não é aplicada.";
+        RecipeRows = r is null ? Array.Empty<RecipeRow>()
+            : r.Settings().Select(s => new RecipeRow(HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Label(s.Knob), RecipeValueText(s.Knob, s.Value))).ToList();
+        RecipeNotes = r?.Notes ?? "";
+        foreach (var name in new[] { nameof(HasRecipe), nameof(HasNoRecipe), nameof(RecipeEnabled), nameof(RecipeStateText),
+                     nameof(RecipeRows), nameof(RecipeNotes), nameof(HasRecipeNotes), nameof(SectionActionLabel), nameof(HasSectionAction) })
+            OnPropertyChanged(name);
+    }
+
+    private static string RecipeValueText(string knob, string value) => knob switch
+    {
+        HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Tdp when value.StartsWith("Custom:", StringComparison.OrdinalIgnoreCase)
+            => value["Custom:".Length..] + " W",
+        HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Tdp when value.Equals("Auto", StringComparison.OrdinalIgnoreCase) => "Inteligente (Auto)",
+        HandheldLauncher.Core.Services.Recipes.RecipeKnobs.SmartTarget => value + " FPS",
+        HandheldLauncher.Core.Services.Recipes.RecipeKnobs.RefreshHz => value + " Hz",
+        _ => value,
+    };
+
+    /// <summary>Liga/desliga a receita (Y na aba Receita).</summary>
+    public void ToggleRecipe()
+    {
+        var store = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared;
+        if (store.Get(Game.Id) is not { } r) return;
+        r.Enabled = !r.Enabled;
+        store.Save(r);
+        LoadRecipe();
+    }
+
+    /// <summary>Apaga a receita (pelo "Mais opções").</summary>
+    public void DeleteRecipe()
+    {
+        HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Remove(Game.Id);
+        LoadRecipe();
+    }
 
     public string SectionActionLabel => SectionIndex switch
     {
         2 when HasTrailerOrStorePage => HasTrailer ? "Ver trailer na loja" : "Abrir página na loja",
         4 when CanOpenGameFolder => "Abrir pasta do jogo",
+        5 when HasRecipe => RecipeEnabled ? "Desligar receita" : "Ligar receita",
         _ => "",
     };
     public bool HasSectionAction => SectionActionLabel.Length > 0;
@@ -833,3 +889,6 @@ public sealed class GameDetailsViewModel : ViewModelBase
 
 /// <summary>Linha da "Recomendação energética" na página do jogo (v0.31).</summary>
 public sealed record EnergyGuideRow(string Target, string Advice);
+
+/// <summary>Uma linha da aba Receita ("TDP" → "20 W").</summary>
+public sealed record RecipeRow(string Label, string Value);

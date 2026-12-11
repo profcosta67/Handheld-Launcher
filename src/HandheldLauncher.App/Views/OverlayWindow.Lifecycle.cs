@@ -493,6 +493,16 @@ public partial class OverlayWindow
             else
                 NewQsPanel.SetPowerPlanStatus("Não foi possível aplicar esse plano de energia.");
         };
+        // 0.29: "Salvar receita" — o estado de agora vira a receita do jogo aberto.
+        NewQsPanel.SaveRecipeRequested += (_, _) =>
+        {
+            if (NewQsPanel.RunningGameId is not { } gameId) return;
+            var title = NewQsPanel.RunningGameTitle;
+            var saved = SaveCurrentAsRecipe(gameId, title);
+            NewQsPanel.SetRecipeStatus(saved is null
+                ? "Não consegui salvar a receita agora."
+                : $"✅ Receita salva. Ela será aplicada na próxima vez que você abrir {title}.");
+        };
         NewQsPanel.CloseRequested += (_, _) =>
         {
             DebugLog.Write("[QS] Fecho pedido pelo painel 2.0 (✕ / B / Fechar Menu).");

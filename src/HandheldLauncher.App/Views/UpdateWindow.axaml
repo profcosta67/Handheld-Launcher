@@ -27,7 +27,7 @@
                HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Border>
       <StackPanel VerticalAlignment="Center" Spacing="2">
-        <TextBlock Text="Atualização disponível" Classes="gameTitle" FontSize="{DynamicResource TextTitle}" />
+        <TextBlock Text="Nova versão disponível" Classes="gameTitle" FontSize="{DynamicResource TextTitle}" />
         <TextBlock Text="{Binding UpdateWindowVersionText}" Classes="subtle" FontSize="{DynamicResource TextSmall}" />
       </StackPanel>
     </StackPanel>
@@ -49,8 +49,8 @@
                  IsVisible="{Binding UpdateBlockedByRunningGame}" />
       <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
         <Button Classes="pill" Content="Ver no GitHub" Click="OnOpenGitHubClick" />
-        <Button Classes="pill" Content="Agora não" Click="OnLaterClick" />
-        <Button Classes="pill primary" Content="Atualizar e reiniciar" Click="OnUpdateNowClick"
+        <Button Classes="pill" Content="Mais tarde" Click="OnLaterClick" />
+        <Button Classes="pill primary" Content="Atualizar agora" Click="OnUpdateNowClick"
                 IsEnabled="{Binding CanApplyUpdateNow}" />
       </StackPanel>
     </Grid>

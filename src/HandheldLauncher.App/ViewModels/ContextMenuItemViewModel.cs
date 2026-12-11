@@ -93,6 +93,8 @@ public sealed class ContextMenuItemViewModel : ViewModelBase
         ("windows", "IconAppWindow"), ("driver", "IconSettings"),
         ("instalar", "IconDownload"), ("download", "IconDownload"), ("baixa", "IconDownload"), ("rtss", "IconDownload"),
         ("nuvem", "IconCloud"), ("favorit", "IconStar"), ("abrir jogo", "IconPlay"), ("jogar", "IconPlay"),
+        // 0.29: receitas (depois de "jogar", para "Jogar sem a receita" ficar com o ▶)
+        ("apagar", "IconTrash"), ("notas", "IconEdit"), ("receita", "IconTag"),
     };
 
     private static string? IconKeyFor(string text)
