@@ -43,6 +43,12 @@ public sealed class GameRecipe
     /// <summary>Preset do HUD ("Desligado", "Mínimo", "Completo"...).</summary>
     public string? HudPreset { get; set; }
 
+    /// <summary>
+    /// Tela em que a receita foi salva (maior modo da tela, ex. "1920x1200"). Em outra tela
+    /// (dock com monitor) a resolução e o Hz da receita não são aplicados. Ver <see cref="RecipeDisplay"/>.
+    /// </summary>
+    public string? DisplayKey { get; set; }
+
     /// <summary>Anotações para o que o launcher não controla.</summary>
     public string Notes { get; set; } = "";
 
@@ -98,4 +104,46 @@ public static class RecipeKnobs
         PowerPlan => "Plano de energia",
         _ => knob,
     };
+}
+
+/// <summary>
+/// 0.29 — Receita salva no Legion aplicada com o Legion no dock (11/12: ZA salvo em 1920x1200@60
+/// trocou um monitor 2560x1440@240 e a conferência falhou). Resolução e Hz só valem na tela em
+/// que a receita foi salva; o resto (TDP, cor, HUD...) vale em qualquer tela.
+/// </summary>
+public static class RecipeDisplay
+{
+    /// <summary>True se a resolução/Hz da receita não devem ser aplicados na tela atual.</summary>
+    public static bool ShouldSkip(GameRecipe recipe, string? currentKey)
+    {
+        if (string.IsNullOrWhiteSpace(recipe.Resolution) && recipe.RefreshHz is null) return false;
+        if (Parse(currentKey) is not { } current) return false;   // sem saber a tela: comportamento antigo
+        if (!string.IsNullOrWhiteSpace(recipe.DisplayKey))
+            return !string.Equals(recipe.DisplayKey, currentKey, StringComparison.OrdinalIgnoreCase);
+
+        // Receita antiga (sem a tela anotada): pula se a resolução não cabe na tela atual
+        // ou tem outra proporção (16:10 do Legion num monitor 16:9).
+        if (Parse(recipe.Resolution) is not { } res) return false;
+        if (res.W > current.W || res.H > current.H) return true;
+        var a = (double)res.W / res.H;
+        var b = (double)current.W / current.H;
+        return Math.Abs(a - b) / b > 0.02;
+    }
+
+    /// <summary>Cópia da receita sem resolução e Hz.</summary>
+    public static GameRecipe WithoutDisplay(GameRecipe recipe)
+    {
+        var copy = System.Text.Json.JsonSerializer.Deserialize<GameRecipe>(System.Text.Json.JsonSerializer.Serialize(recipe))!;
+        copy.Resolution = null;
+        copy.RefreshHz = null;
+        return copy;
+    }
+
+    internal static (int W, int H)? Parse(string? wxh)
+    {
+        if (string.IsNullOrWhiteSpace(wxh)) return null;
+        var parts = wxh.Trim().Split('x', 'X');
+        return parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var h) && w > 0 && h > 0
+            ? (w, h) : null;
+    }
 }

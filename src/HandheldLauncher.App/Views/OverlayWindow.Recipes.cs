@@ -152,6 +152,9 @@ public partial class OverlayWindow
 
     // ----------------------------------------------------------------- uso pelo launcher
 
+    /// <summary>0.29: a última aplicação deixou resolução/Hz de fora por ser outra tela (dock).</summary>
+    public bool LastRecipeSkippedDisplay { get; private set; }
+
     /// <summary>Jogo abrindo: aplica a receita dele (se houver). Devolve o relatório, ou null sem receita.</summary>
     public RecipeReport? ApplyRecipeFor(string gameId, string title)
     {
@@ -161,6 +164,14 @@ public partial class OverlayWindow
             if (recipe is null || !recipe.Enabled || recipe.IsEmpty) return null;
             _recipeGameId = gameId;
             _recipeGameTitle = title;
+            var screen = DisplayIdentity.CurrentKey();
+            if (RecipeDisplay.ShouldSkip(recipe, screen))
+            {
+                DebugLog.Write($"[RECEITA] '{title}': tela diferente da receita (agora {screen}, receita {recipe.DisplayKey ?? recipe.Resolution}) — resolução e Hz ficam como estão.");
+                recipe = RecipeDisplay.WithoutDisplay(recipe);
+                LastRecipeSkippedDisplay = true;
+            }
+            else LastRecipeSkippedDisplay = false;
             var (report, restoredFirst) = Recipes.Apply(recipe);
             if (restoredFirst is not null)
                 DebugLog.Write($"[RECEITA] Desfeita a receita pendente de '{restoredFirst.Title}' antes: {restoredFirst.Summary()}");
@@ -222,6 +233,7 @@ public partial class OverlayWindow
             ColorMode = ColorNames[Math.Clamp(_currentColor, 0, ColorNames.Length - 1)],
             PowerPlan = plan,
             HudPreset = PerformanceHud.PresetNames[Math.Clamp(_currentHudIndex, 0, PerformanceHud.PresetNames.Length - 1)],
+            DisplayKey = DisplayIdentity.CurrentKey(),
             Notes = existing?.Notes ?? "",
         };
         if (!GameRecipeStore.Shared.Save(recipe))

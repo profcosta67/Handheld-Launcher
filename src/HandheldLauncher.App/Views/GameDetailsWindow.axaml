@@ -394,7 +394,7 @@
               </ItemsControl>
               <TextBlock Text="{Binding RecipeNotes}" IsVisible="{Binding HasRecipeNotes}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
               <TextBlock Classes="subtle" TextWrapping="Wrap" FontSize="{DynamicResource TextSmall}"
-                         Text="Para mudar: abra o jogo, ajuste no Quick Settings e salve de novo. Y liga ou desliga a receita." />
+                         Text="Para mudar: abra o jogo, ajuste no Quick Settings e salve de novo. Y liga ou desliga a receita. Notas e jogar sem a receita: ☰ → Receita. Resolução e Hz só valem na tela em que a receita foi salva." />
             </StackPanel>
           </Border>
         </StackPanel>

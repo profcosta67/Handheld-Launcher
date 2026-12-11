@@ -614,6 +614,9 @@ public class WindowsHardwareService : IHardwareService
             var devMode = new DEVMODE { dmDeviceName = new string(new char[32]) };
             devMode.dmSize = (short)Marshal.SizeOf(devMode);
             if (!EnumDisplaySettings(null, -1, ref devMode)) return;
+            // 0.29: a leitura da tela tem cache de 5 s; sem limpar, a conferência da receita
+            // via a tela antiga e o Hz da receita desfazia a resolução recém-trocada.
+            _cachedDisplayInfo = null;
 
             devMode.dmPelsWidth = width;
             devMode.dmPelsHeight = height;
@@ -622,6 +625,7 @@ public class WindowsHardwareService : IHardwareService
 
             if (ChangeDisplaySettings(ref devMode, CDS_TEST) != DISP_CHANGE_SUCCESSFUL) { DebugLog.Write($"[TELA] Não suportado."); return; }
             if (ChangeDisplaySettings(ref devMode, CDS_UPDATEREGISTRY) == DISP_CHANGE_SUCCESSFUL) { DebugLog.Write($"[TELA] Alterado para {width}x{height}@{refreshRate}Hz."); }
+            _cachedDisplayInfo = null;
         }
         catch (Exception ex) { DebugLog.Write($"[TELA] Erro: {ex.Message}"); }
     }

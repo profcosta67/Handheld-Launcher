@@ -77,6 +77,7 @@ public partial class MainWindow
         var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title);
         if (report is null || report.Steps.Count == 0) return;
         var head = report.AllOk ? "<C=66BB6A>Receita aplicada<C>" : "<C=FFB300>Receita aplicada com falhas<C>";
-        if (OperatingSystem.IsWindows()) ShowPowerToast($"{head} · {report.Summary()}", report.AllOk ? 6 : 10);
+        var screenNote = _overlayWindow.LastRecipeSkippedDisplay ? " · outra tela: resolução e Hz mantidos" : "";
+        if (OperatingSystem.IsWindows()) ShowPowerToast($"{head} · {report.Summary()}{screenNote}", report.AllOk ? 6 : 10);
     }
 }
