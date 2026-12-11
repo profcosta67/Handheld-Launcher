@@ -221,6 +221,8 @@ internal static unsafe class HidComboReader
         public IntPtr PreparsedData;   // memória nossa (Marshal.AllocHGlobal), vive enquanto o ajudante vive
         public string LastButtons = "";
         public bool WasDown;
+        public bool LastL3;          // 0.29: cliques de analógico sempre aparecem no log (bug do QS no ZA)
+        public bool LastR3;
         public int PadButtons;      // v0.25.9: estado deste controle para a ponte do QS
         public int PadDirections;   // D-pad (hat) ou, se solto, analógico
         public int PadHatDirections; // só o D-pad
@@ -236,6 +238,11 @@ internal static unsafe class HidComboReader
 
     /// <summary>Total de relatórios HID recebidos desde o último heartbeat (lido pelo ajudante).</summary>
     public static int ReportsSinceHeartbeat;
+
+    /// <summary>0.29: cliques de L3/R3 (qualquer um) desde o último heartbeat (lido pelo ajudante).</summary>
+    public static int StickClicksSinceHeartbeat;
+
+    private static readonly StickClickLog StickLog = new();
 
     public static void Start(Action onCombo)
     {
@@ -391,6 +398,19 @@ internal static unsafe class HidComboReader
                 if (sb.Length > 0) sb.Append(',');
                 sb.Append(usages[u]);
             }
+
+            // 0.29 (09/12: o QS não abriu no ZA e o log não tinha nenhum L3+R3): cada clique
+            // de analógico entra no log, mesmo depois do limite de 60 mudanças de botões,
+            // para separar "o controle não mandou" de "o launcher não abriu".
+            if ((hasL3 && !device.LastL3) || (hasR3 && !device.LastR3))
+            {
+                Interlocked.Increment(ref StickClicksSinceHeartbeat);
+                if (StickLog.Allow(DateTime.UtcNow))
+                    DebugLog.Write($"HidComboReader: [{device.ShortName}] clique de analógico L3={(hasL3 ? "sim" : "não")} R3={(hasR3 ? "sim" : "não")} " +
+                                   $"(XInput={device.IsXInputCompatible}) · em foco: {ForegroundDescription()}");
+            }
+            device.LastL3 = hasL3;
+            device.LastR3 = hasR3;
 
             var buttons = sb.ToString();
             if (buttons != device.LastButtons)
@@ -580,6 +600,26 @@ internal static unsafe class HidComboReader
         catch
         {
             return "?";
+        }
+    }
+
+    /// <summary>
+    /// 0.29: limite do log de cliques de analógico — no máximo 20 linhas a cada 10 minutos,
+    /// para não encher o log se alguém ficar apertando, sem nunca calar de vez.
+    /// </summary>
+    internal sealed class StickClickLog
+    {
+        private const int MaxPerWindow = 20;
+        private static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
+        private DateTime _windowStart = DateTime.MinValue;
+        private int _count;
+
+        public bool Allow(DateTime nowUtc)
+        {
+            if (nowUtc - _windowStart >= Window) { _windowStart = nowUtc; _count = 0; }
+            if (_count >= MaxPerWindow) return false;
+            _count++;
+            return true;
         }
     }
 }

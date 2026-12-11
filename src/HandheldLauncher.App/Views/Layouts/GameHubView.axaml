@@ -50,6 +50,10 @@
                         <PathIcon Width="14" Height="14" Data="{StaticResource IconStar}" Foreground="{DynamicResource FavoriteBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="Favorito" Foreground="{DynamicResource FavoriteBrush}" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
+                    <!-- 0.29: o jogo tem receita -->
+                    <Border Background="{DynamicResource SurfaceRaisedBrush}" CornerRadius="4" Padding="6,2" IsVisible="{Binding SelectedTile.HasRecipe}">
+                        <TextBlock Text="{Binding SelectedTile.RecipeChipText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="{DynamicResource TextMicro}" FontWeight="Bold"/>
+                    </Border>
                 </StackPanel>
             </StackPanel>
 

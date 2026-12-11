@@ -57,6 +57,18 @@ public sealed class GameTileViewModel : ViewModelBase
     }
 
     public bool IsFavorite => Game.IsFavorite;
+
+    /// <summary>0.29: o jogo tem receita (selo "📋 Receita" na faixa de informações).</summary>
+    public bool HasRecipe => HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(Game.Id) is { IsEmpty: false };
+    public string RecipeChipText =>
+        HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(Game.Id) is { Enabled: false } ? "📋 Receita desligada" : "📋 Receita";
+
+    /// <summary>0.29: avisa a tela depois de salvar, ligar/desligar ou apagar uma receita.</summary>
+    public void RefreshRecipe()
+    {
+        OnPropertyChanged(nameof(HasRecipe));
+        OnPropertyChanged(nameof(RecipeChipText));
+    }
     public bool ShowCurrentLogo => HasLogo;
     public bool ShowNameCaption => !HasLogo;
     public bool IsOwnedNotInstalled => Game.IsOwnedNotInstalled;

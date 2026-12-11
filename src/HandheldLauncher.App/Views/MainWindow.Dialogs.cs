@@ -89,6 +89,21 @@ public partial class MainWindow : Window
         if (!saved) return; vm.ApplyEntryEdits(game, dialog.EditedTitle, dialog.IsApplication);
     }
 
+    /// <summary>0.29: ☰ → 📋 Receita → 📝 Notas.</summary>
+    private async Task OpenRecipeNotesDialogAsync(MainViewModel vm, GameEntry game)
+    {
+        var store = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared;
+        var recipe = store.Get(game.Id);
+        if (recipe is null) return;
+        var dialog = new RecipeNotesWindow(game.TitleOverride ?? game.Title, recipe.Notes); _activeDialog = dialog; dialog.Topmost = true;
+        bool saved; try { saved = await dialog.ShowDialog<bool>(this); } finally { _activeDialog = null; }
+        if (!saved) return;
+        recipe = store.Get(game.Id) ?? recipe;   // relê: pode ter mudado com o diálogo aberto
+        recipe.Notes = dialog.Notes;
+        if (store.Save(recipe)) DebugLog.Write($"[RECEITA] Notas de '{game.Title}' salvas ({recipe.Notes.Length} caracteres).");
+        else DebugLog.Write($"[RECEITA] Não consegui gravar as notas de '{game.Title}'.");
+    }
+
     private async Task OpenSettingsDialogAsync(MainViewModel vm)
     {
         var settingsVm = new SettingsViewModel(_syncthingService);
@@ -133,6 +148,7 @@ public partial class MainWindow : Window
             _activeDialog = null;
             if (dialog.OpenedExternalApp && IsVisible) Topmost = wasTopmost;
         }
+        vm.RefreshRecipeBadges();   // 0.29: a aba Receita pode ter ligado/desligado/apagado
 
         switch (dialog.Result)
         {

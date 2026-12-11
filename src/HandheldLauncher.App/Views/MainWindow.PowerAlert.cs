@@ -68,6 +68,12 @@ public partial class MainWindow
     private void ApplyRecipeForRunningGame(MainViewModel vm)
     {
         if (vm.RunningGame is not { } game || _overlayWindow is null) return;
+        if (HandheldLauncher.Core.Services.Recipes.RecipeSkipOnce.Shared.Consume(game.Id, DateTime.UtcNow))
+        {
+            DebugLog.Write($"[RECEITA] '{game.Title}' aberto sem a receita (pedido no menu, só desta vez).");
+            if (OperatingSystem.IsWindows()) ShowPowerToast("<C=FFB300>Receita ignorada desta vez<C>", 5);
+            return;
+        }
         var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title);
         if (report is null || report.Steps.Count == 0) return;
         var head = report.AllOk ? "<C=66BB6A>Receita aplicada<C>" : "<C=FFB300>Receita aplicada com falhas<C>";

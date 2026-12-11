@@ -594,6 +594,7 @@ public partial class MainWindow : Window
 
         vm.AddGameRequested += (_, _) => _ = OpenAddGameDialogAsync(vm);
         vm.EditGameRequested += (_, game) => _ = OpenEditGameDialogAsync(vm, game);
+        vm.RecipeNotesRequested += (_, game) => _ = OpenRecipeNotesDialogAsync(vm, game);
         vm.LayoutPickerRequested += (_, _) => _ = OpenLayoutPickerAsync();
         vm.SettingsRequested += (_, _) => _ = OpenSettingsDialogAsync(vm);
         vm.SystemUpdateRequested += (_, _) => _ = OpenSystemUpdateDialogAsync();
@@ -782,6 +783,7 @@ public partial class MainWindow : Window
                 {
                     DebugLog.Write("[JOGO] Jogo fechou — restaurando launcher.");
                     _overlayWindow?.RestoreRecipe("jogo fechou");
+                    vm.RefreshRecipeBadges();   // 0.29: pode ter salvado uma receita no QS
                     if (!IsVisible) RestoreFromTray();
                     StartRenderCheckAfterGame();
                 }

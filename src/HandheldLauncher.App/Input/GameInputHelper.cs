@@ -286,6 +286,8 @@ internal static unsafe class GameInputHelper
         var lastHr = 0;
         uint lastButtons = 0;
         var buttonChangesLogged = 0;
+        uint lastStickButtons = 0;
+        var stickLog = new HidComboReader.StickClickLog();
         var lastHeartbeat = DateTime.UtcNow;
 
         DebugLog.Write($"GameInputHelper: entrando no loop de leitura (pai pid={parentPid}).");
@@ -325,6 +327,17 @@ internal static unsafe class GameInputHelper
                     lastButtons = state.Buttons;
                 }
 
+                // 0.29: cliques de analógico sempre no log (com limite próprio), ver HidComboReader.
+                if (gotState)
+                {
+                    var l3 = (state.Buttons & LeftThumbstick) != 0;
+                    var r3 = (state.Buttons & RightThumbstick) != 0;
+                    var newClick = (l3 && (lastStickButtons & LeftThumbstick) == 0) || (r3 && (lastStickButtons & RightThumbstick) == 0);
+                    if (newClick && stickLog.Allow(DateTime.UtcNow))
+                        DebugLog.Write($"GameInputHelper: clique de analógico L3={(l3 ? "sim" : "não")} R3={(r3 ? "sim" : "não")} · em foco: {HidComboReader.ForegroundDescription()}");
+                    lastStickButtons = state.Buttons & (LeftThumbstick | RightThumbstick);
+                }
+
                 var isDown = gotState
                              && (state.Buttons & LeftThumbstick) != 0
                              && (state.Buttons & RightThumbstick) != 0;
@@ -345,8 +358,9 @@ internal static unsafe class GameInputHelper
             if (DateTime.UtcNow - lastHeartbeat > TimeSpan.FromSeconds(60))
             {
                 var hidReports = Interlocked.Exchange(ref HidComboReader.ReportsSinceHeartbeat, 0);
+                var stickClicks = Interlocked.Exchange(ref HidComboReader.StickClicksSinceHeartbeat, 0);
                 DebugLog.Write($"GameInputHelper: vivo (último minuto) — leituras ok={okReads}, falhas={failReads}, último hr=0x{lastHr:X8}; " +
-                               $"relatórios HID={hidReports}; em foco: {HidComboReader.ForegroundDescription()}");
+                               $"relatórios HID={hidReports}, cliques L3/R3 HID={stickClicks}; em foco: {HidComboReader.ForegroundDescription()}");
                 okReads = 0;
                 failReads = 0;
                 lastHeartbeat = DateTime.UtcNow;
@@ -374,7 +388,8 @@ internal static unsafe class GameInputHelper
             if (DateTime.UtcNow - lastHeartbeat > TimeSpan.FromSeconds(60))
             {
                 var hidReports = Interlocked.Exchange(ref HidComboReader.ReportsSinceHeartbeat, 0);
-                DebugLog.Write($"GameInputHelper: vivo (só HID) — relatórios HID={hidReports}; em foco: {HidComboReader.ForegroundDescription()}");
+                var stickClicks = Interlocked.Exchange(ref HidComboReader.StickClicksSinceHeartbeat, 0);
+                DebugLog.Write($"GameInputHelper: vivo (só HID) — relatórios HID={hidReports}, cliques L3/R3 HID={stickClicks}; em foco: {HidComboReader.ForegroundDescription()}");
                 lastHeartbeat = DateTime.UtcNow;
             }
         }

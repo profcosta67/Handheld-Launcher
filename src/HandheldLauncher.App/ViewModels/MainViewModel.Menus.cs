@@ -45,8 +45,7 @@ public sealed partial class MainViewModel
         Add("✏ Editar", () => EditGameRequested?.Invoke(this, game));
         // 0.29: receita do jogo
         if (HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(game.Id) is not null)
-            Add("📋 Apagar receita", () => OpenConfirmMenu(game, "🗑 Sim, apagar a receita",
-                () => { HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Remove(game.Id); RebuildGamesFromLibrary(); }));
+            Add("📋 Receita", () => OpenRecipeMenu(game));
 
         if (game.Source == GameSource.Steam) { if (game.SteamAppId is { } appId) Add("🗑 Excluir jogo", () => RequestDeleteSteamGame(game, appId)); }
         else if (game.Id.StartsWith("xboxfolder_", StringComparison.Ordinal)) Add("🗑 Excluir jogo", () => RequestDeleteXboxGame(game));
@@ -54,6 +53,39 @@ public sealed partial class MainViewModel
 
         Add("🎨 Personalizar", () => OpenPersonalizeMenu(game));
     }
+
+    /// <summary>0.29: ☰ → 📋 Receita — jogar sem ela desta vez, notas e apagar.</summary>
+    private void OpenRecipeMenu(GameEntry game)
+    {
+        var tile = Games.FirstOrDefault(t => t.Game.Id == game.Id);
+        if (tile is null) return;
+        var recipe = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Get(game.Id);
+        ContextMenuTarget = tile; ContextMenuItems.Clear(); _contextMenuActions.Clear();
+        void Add(string label, Action action) { ContextMenuItems.Add(new ContextMenuItemViewModel(label)); _contextMenuActions.Add(action); }
+
+        if (recipe is { Enabled: true, IsEmpty: false })
+            Add("▶ Jogar sem a receita (só desta vez)", () =>
+            {
+                HandheldLauncher.Core.Services.Recipes.RecipeSkipOnce.Shared.Mark(game.Id, DateTime.UtcNow);
+                DebugLog.Write($"[RECEITA] '{game.Title}': a próxima abertura vai ignorar a receita.");
+                OpenGameFromMenu(game);
+            });
+        Add(string.IsNullOrWhiteSpace(recipe?.Notes) ? "📝 Escrever notas" : "📝 Editar notas", () =>
+            RecipeNotesRequested?.Invoke(this, game));
+        Add("🗑 Apagar receita", () => OpenConfirmMenu(game, "🗑 Sim, apagar a receita",
+            () => { HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Remove(game.Id); RebuildGamesFromLibrary(); }));
+        Add("↩ Voltar", () => ReopenContextMenu(tile));
+        _contextMenuIndex = 0; UpdateContextMenuSelection(); IsContextMenuOpen = true;
+    }
+
+    /// <summary>0.29: atualiza o selo "📋 Receita" de todos os jogos da tela.</summary>
+    public void RefreshRecipeBadges()
+    {
+        foreach (var tile in Games) tile.RefreshRecipe();
+    }
+
+    /// <summary>0.29: a janela principal abre o diálogo de notas da receita.</summary>
+    public event EventHandler<GameEntry>? RecipeNotesRequested;
 
     private void OpenPersonalizeMenu(GameEntry game)
     {
@@ -280,6 +312,7 @@ public sealed partial class MainViewModel
                         // A liga/desliga; a lista continua aberta no mesmo item.
                         recipe.Enabled = !recipe.Enabled;
                         HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared.Save(recipe);
+                        RefreshRecipeBadges();
                         var keep = _globalMenuIndex;
                         BuildGlobalMenu();
                         _globalMenuIndex = Math.Min(keep, Math.Max(0, GlobalMenuItems.Count - 1));
