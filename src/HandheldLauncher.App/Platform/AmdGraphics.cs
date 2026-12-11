@@ -97,7 +97,17 @@ internal static unsafe class AmdGraphics
 
     private const int SystemGetPerfServices = 9, PerfGetCurrentFps = 20, FpsValue = 4;
     private static long _fpsAtTicks;
-    private static int? _fpsCached;
+    private static int _fpsCached = -1;   // -1 = sem leitura
+
+    /// <summary>
+    /// Para o HUD: ligado? sem esperar — se o driver estiver ocupado (troca em andamento), null.
+    /// </summary>
+    public static bool? TryIsEnabledNoWait(Feature feature)
+    {
+        if (!Monitor.TryEnter(Gate)) return null;
+        try { return _tried ? IsEnabled(feature) : null; }
+        finally { Monitor.Exit(Gate); }
+    }
 
     /// <summary>
     /// FPS que o driver informa (com o AFMF, inclui os quadros gerados). O driver só informa em
@@ -106,14 +116,16 @@ internal static unsafe class AmdGraphics
     public static int? CurrentDriverFps()
     {
         var now = Environment.TickCount64;
-        if (now - Interlocked.Read(ref _fpsAtTicks) < 2000) return _fpsCached;
-        lock (Gate)
+        if (now - Interlocked.Read(ref _fpsAtTicks) < 2000) return Cached();
+        // Thread do HUD: nunca espera o driver (uma troca do AFMF pode levar centenas de ms),
+        // e não é ela quem inicia o ADLX.
+        if (!Monitor.TryEnter(Gate)) return Cached();
+        try
         {
-            if (now - _fpsAtTicks < 2000) return _fpsCached;
-            _fpsAtTicks = now;
-            _fpsCached = null;
-            EnsureInit();
-            if (_system == IntPtr.Zero) return null;
+            if (now - _fpsAtTicks < 2000) return Cached();
+            Interlocked.Exchange(ref _fpsAtTicks, now);
+            Volatile.Write(ref _fpsCached, -1);
+            if (!_tried || _system == IntPtr.Zero) return null;
             IntPtr perf = IntPtr.Zero, fps = IntPtr.Zero;
             try
             {
@@ -121,13 +133,16 @@ internal static unsafe class AmdGraphics
                 if (!Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(perf, PerfGetCurrentFps))(perf, &fps)) || fps == IntPtr.Zero) return null;
                 int value = 0;
                 if (Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(fps, FpsValue))(fps, &value)) && value > 0 && value < 1000)
-                    _fpsCached = value;
-                return _fpsCached;
+                    Volatile.Write(ref _fpsCached, value);
+                return Cached();
             }
             catch (Exception ex) { DebugLog.Swallowed(ex); return null; }
             finally { Release(fps); Release(perf); }
         }
+        finally { Monitor.Exit(Gate); }
     }
+
+    private static int? Cached() => Volatile.Read(ref _fpsCached) is var v && v > 0 ? v : null;
 
     // ----------------------------------------------------------------- interno
 

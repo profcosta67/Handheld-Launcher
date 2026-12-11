@@ -60,18 +60,17 @@ public partial class OverlayWindow
             list.Add(new Knob(RecipeKnobs.AmdSuperResolution, () => ReadRecipeAmdFlag(AmdGraphics.Feature.SuperResolution), v =>
             {
                 // Um ampliador de imagem só: nada de RSR com o Lossless; ligar o RSR desliga a nitidez.
+                // Um ampliador de imagem só; nitidez não junto. Conflito com algo que a receita não
+                // desligou: recusa (nada é desligado "por fora" do diário de restauração).
                 if (IsOn(v) && _lsfgIsActive) { DebugLog.Write("[RECEITA] RSR não ligado: o Lossless está ligado."); return false; }
-                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) == true)
-                    AmdGraphics.SetEnabled(AmdGraphics.Feature.Sharpening, false);
-                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) == true)
-                    AmdGraphics.SetEnabled(AmdGraphics.Feature.FsrUpgrade, false);
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) == true) { DebugLog.Write("[RECEITA] RSR não ligado: o FSR 4.1 está ligado."); return false; }
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) == true) { DebugLog.Write("[RECEITA] RSR não ligado: a nitidez está ligada."); return false; }
                 return WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v);
             }));
             list.Add(new Knob(RecipeKnobs.AmdFsr4, () => ReadRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade), v =>
             {
-                // Uma ampliação só: ligar o FSR 4.1 desliga o RSR.
-                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true)
-                    AmdGraphics.SetEnabled(AmdGraphics.Feature.SuperResolution, false);
+                // Uma ampliação só.
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true) { DebugLog.Write("[RECEITA] FSR 4.1 não ligado: o RSR está ligado."); return false; }
                 return WriteRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade, v);
             }));
             list.Add(new Knob(RecipeKnobs.AmdChill, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Chill), v =>

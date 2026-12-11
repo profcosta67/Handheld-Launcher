@@ -190,18 +190,38 @@ public sealed class PerformanceHud : IDisposable
     // ----------------------------------------------------------------- 0.30: indicador de geração de quadros
 
     private bool _fgEtwHeld;
+    private long _fgEtwSince;
+    private long _fgEtwFailedAt = -1_000_000;
     private int _losslessPid;
     private long _losslessPidAt;
+    private long _afmfCheckedAt;
 
     /// <summary>"FG AMD 30→60" / "FG LS 30→60" / "FG LS sem gerar" — null com a geração desligada.</summary>
     private HandheldLauncher.Core.Services.Graphics.FrameGenHud.Line? FrameGenLine(FrameStats? frames)
     {
+        var now = Environment.TickCount64;
         var source = FrameGenStatus.Source;
+        // AFMF ligado/desligado pelo Adrenalin com o QS fechado: confere o driver a cada 10 s (sem esperar).
+        if (source != HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && now - _afmfCheckedAt > 10_000)
+        {
+            _afmfCheckedAt = now;
+            if (AmdGraphics.TryIsEnabledNoWait(AmdGraphics.Feature.FluidMotionFrames) is { } afmf)
+            {
+                source = afmf ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd : HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
+                FrameGenStatus.Source = source;
+            }
+        }
         var wantEtw = source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && !_stop;
         if (wantEtw != _fgEtwHeld)
         {
-            if (wantEtw) _fgEtwHeld = EtwFrameCounter.Shared.Acquire("fg");
-            if (!wantEtw || !_fgEtwHeld) { EtwFrameCounter.Shared.Release("fg"); _fgEtwHeld = false; }
+            // Se não ligou (ex.: sem administrador), tenta de novo só a cada 30 s.
+            if (wantEtw && now - _fgEtwFailedAt > 30_000)
+            {
+                _fgEtwHeld = EtwFrameCounter.Shared.Acquire("fg");
+                if (_fgEtwHeld) _fgEtwSince = now;
+                else { _fgEtwFailedAt = now; EtwFrameCounter.Shared.Release("fg"); }
+            }
+            else if (!wantEtw) { EtwFrameCounter.Shared.Release("fg"); _fgEtwHeld = false; }
         }
         if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off) return null;
 
@@ -211,15 +231,16 @@ public sealed class PerformanceHud : IDisposable
             if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && _fgEtwHeld)
             {
                 // Quadros que o Lossless entrega (a janela dele é a que aparece na tela).
-                var now = Environment.TickCount64;
-                if (_losslessPid == 0 || now - _losslessPidAt > 10_000)
+                if (_losslessPid == 0 || now - _losslessPidAt > 10_000) RefreshLosslessPid(now);
+                var fps = _losslessPid > 0 ? EtwFrameCounter.Shared.TryGetFps(_losslessPid) : null;
+                if (fps is null && now - _losslessPidAt > 1_000)
                 {
-                    _losslessPidAt = now;
-                    var list = System.Diagnostics.Process.GetProcessesByName("LosslessScaling");
-                    _losslessPid = list.Length > 0 ? list[0].Id : 0;
-                    foreach (var p in list) p.Dispose();
+                    // Lossless reiniciado: o pid guardado pode estar velho — procura de novo.
+                    RefreshLosslessPid(now);
+                    fps = _losslessPid > 0 ? EtwFrameCounter.Shared.TryGetFps(_losslessPid) : null;
                 }
-                if (_losslessPid > 0) output = EtwFrameCounter.Shared.TryGetFps(_losslessPid) ?? 0;
+                // Nos primeiros 3 s da medição ainda não há quadros contados: "?" em vez de "sem gerar".
+                output = fps ?? (now - _fgEtwSince > 3_000 && _losslessPid > 0 ? 0 : null);
             }
             else if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd)
                 output = AmdGraphics.CurrentDriverFps();
@@ -227,6 +248,14 @@ public sealed class PerformanceHud : IDisposable
         catch (Exception ex) { DebugLog.Swallowed(ex); }
 
         return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, frames?.Fps, output);
+    }
+
+    private void RefreshLosslessPid(long now)
+    {
+        _losslessPidAt = now;
+        var list = System.Diagnostics.Process.GetProcessesByName("LosslessScaling");
+        _losslessPid = list.Length > 0 ? list[0].Id : 0;
+        foreach (var p in list) p.Dispose();
     }
 
     private void HoldOwnFps(bool want)

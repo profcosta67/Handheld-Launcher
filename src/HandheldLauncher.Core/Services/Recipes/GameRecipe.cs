@@ -83,11 +83,17 @@ public sealed class GameRecipe
         if (!string.IsNullOrWhiteSpace(HudPreset)) list.Add((RecipeKnobs.Hud, HudPreset!));
         // 0.30: primeiro desliga o que conflita (RSR antes da nitidez etc. não importa: a receita
         // foi salva de um estado já coerente), geração de quadros por último.
-        if (AmdAntiLag is { } al) list.Add((RecipeKnobs.AmdAntiLag, al ? "on" : "off"));
-        if (AmdSuperResolution is { } rsr) list.Add((RecipeKnobs.AmdSuperResolution, rsr ? "on" : "off"));
-        if (AmdFsr4 is { } fsr) list.Add((RecipeKnobs.AmdFsr4, fsr ? "on" : "off"));
-        if (AmdSharpening is { } sh) list.Add((RecipeKnobs.AmdSharpening, sh ? "on" : "off"));
-        if (AmdChill is { } ch) list.Add((RecipeKnobs.AmdChill, ch ? "on" : "off"));
+        // Recursos AMD: primeiro tudo o que desliga, depois o que liga — assim nada que conflita
+        // (RSR × FSR 4.1, RSR × nitidez) fica ligado junto, nem por um instante, e cada troca
+        // vai para o diário de restauração (sem desligar nada "por fora").
+        var amd = new List<(string Knob, bool On)>();
+        if (AmdAntiLag is { } al) amd.Add((RecipeKnobs.AmdAntiLag, al));
+        if (AmdSuperResolution is { } rsr) amd.Add((RecipeKnobs.AmdSuperResolution, rsr));
+        if (AmdFsr4 is { } fsr) amd.Add((RecipeKnobs.AmdFsr4, fsr));
+        if (AmdSharpening is { } sh) amd.Add((RecipeKnobs.AmdSharpening, sh));
+        if (AmdChill is { } ch) amd.Add((RecipeKnobs.AmdChill, ch));
+        foreach (var (knob, _) in amd.Where(a => !a.On)) list.Add((knob, "off"));
+        foreach (var (knob, _) in amd.Where(a => a.On)) list.Add((knob, "on"));
         if (!string.IsNullOrWhiteSpace(FrameGen)) list.Add((RecipeKnobs.FrameGen, FrameGen!));
         return list;
     }
