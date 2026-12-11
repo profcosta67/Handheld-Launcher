@@ -119,6 +119,8 @@ public partial class App : Application
             if (OperatingSystem.IsWindows())
                 _ = System.Threading.Tasks.Task.Run(() =>
                 {
+                    // O AFMF só muda com o Adrenalin rodando: garante ele em segundo plano (sem janela).
+                    if (AmdGraphics.Available && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
                     if (AmdGraphics.Available)
                         FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
                             ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd

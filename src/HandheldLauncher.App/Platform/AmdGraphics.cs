@@ -126,6 +126,18 @@ internal static unsafe class AmdGraphics
                     }
                     ok = (now != 0) == on;
                 }
+                if (!ok && feature == Feature.FluidMotionFrames && !AdrenalinHost.IsRunning())
+                {
+                    // O AFMF só muda com o Adrenalin rodando (11/12): abre ele escondido e tenta de novo.
+                    DebugLog.Write("[AMD] AFMF recusado com o Adrenalin fechado: abrindo o Adrenalin em segundo plano.");
+                    if (AdrenalinHost.EnsureRunning())
+                    {
+                        r = set(obj, on ? (byte)1 : (byte)0);
+                        Thread.Sleep(300);
+                        BoolGetter(obj, FeatIsEnabled)(obj, &now);
+                        ok = (now != 0) == on;
+                    }
+                }
                 if (!ok && !_reinitTried)
                 {
                     // 11/12 (beta.91): com o launcher aberto pelo Windows logo no início da sessão, o
