@@ -113,6 +113,18 @@ public partial class App : Application
             if (OperatingSystem.IsWindows() && appSettings.BlockLosslessAutostart)
                 _ = System.Threading.Tasks.Task.Run(LosslessAutostart.DisableAll);
 
+            // 0.30: liga a conversa com o driver AMD já na abertura (em segundo plano), para o
+            // indicador "FG" do HUD enxergar o AFMF ligado pelo Adrenalin mesmo sem abrir o QS
+            // (11/12, beta.89: sem abrir o QS o HUD nunca consultava o driver).
+            if (OperatingSystem.IsWindows())
+                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    if (AmdGraphics.Available)
+                        FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
+                            ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd
+                            : HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
+                });
+
             // =====================================================================
             // v0.23.2: HidHide  |  v0.24: tolerante a correr sem administrador
             // =====================================================================
