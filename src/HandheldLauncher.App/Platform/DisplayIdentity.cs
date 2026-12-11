@@ -51,8 +51,10 @@ internal static class DisplayIdentity
             {
                 if ((long)dm.dmPelsWidth * dm.dmPelsHeight > (long)bestW * bestH) { bestW = dm.dmPelsWidth; bestH = dm.dmPelsHeight; }
                 dm.dmSize = (short)Marshal.SizeOf<DEVMODE>();
+                dm.dmDriverExtra = 0;
             }
-            return bestW > 0 && bestH > 0 ? $"{bestW}x{bestH}" : null;
+            // Sempre "maior x menor": a tela do Legion é retrato de fábrica e pode vir 1200x1920.
+            return bestW > 0 && bestH > 0 ? $"{Math.Max(bestW, bestH)}x{Math.Min(bestW, bestH)}" : null;
         }
         catch (Exception ex)
         {

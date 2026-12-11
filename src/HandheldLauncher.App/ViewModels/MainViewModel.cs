@@ -637,12 +637,12 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     /// 0.29: baixa (com progresso 0–100) e, se deu certo e não há jogo aberto, instala e
     /// reinicia. Devolve false se não conseguiu baixar ou se um jogo abriu no meio.
     /// </summary>
-    public async Task<bool> DownloadAndApplyUpdateAsync(Action<int> progress)
+    public async Task<bool> DownloadAndApplyUpdateAsync(Action<int> progress, CancellationToken cancellationToken = default)
     {
         if (_updates is null || !IsUpdateAvailable) return false;
         if (RunningGame is not null) { UpdateStatusText = $"⬆ v{PendingUpdateVersion} disponível — feche o jogo antes de atualizar"; return false; }
         UpdateStatusText = $"Baixando v{PendingUpdateVersion}…";
-        var ok = await _updates.DownloadAsync(progress);
+        var ok = await _updates.DownloadAsync(progress, cancellationToken);
         if (!ok)
         {
             UpdateStatusText = $"⬆ Não consegui baixar a v{PendingUpdateVersion} — toque pra tentar de novo";

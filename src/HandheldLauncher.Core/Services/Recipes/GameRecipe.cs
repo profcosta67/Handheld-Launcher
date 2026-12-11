@@ -118,8 +118,8 @@ public static class RecipeDisplay
     {
         if (string.IsNullOrWhiteSpace(recipe.Resolution) && recipe.RefreshHz is null) return false;
         if (Parse(currentKey) is not { } current) return false;   // sem saber a tela: comportamento antigo
-        if (!string.IsNullOrWhiteSpace(recipe.DisplayKey))
-            return !string.Equals(recipe.DisplayKey, currentKey, StringComparison.OrdinalIgnoreCase);
+        if (Parse(recipe.DisplayKey) is { } saved)
+            return saved != current;
 
         // Receita antiga (sem a tela anotada): pula se a resolução não cabe na tela atual
         // ou tem outra proporção (16:10 do Legion num monitor 16:9).
@@ -143,7 +143,8 @@ public static class RecipeDisplay
     {
         if (string.IsNullOrWhiteSpace(wxh)) return null;
         var parts = wxh.Trim().Split('x', 'X');
+        // Sempre (maior, menor): tela em retrato (1200x1920) conta como a mesma em paisagem.
         return parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var h) && w > 0 && h > 0
-            ? (w, h) : null;
+            ? (Math.Max(w, h), Math.Min(w, h)) : null;
     }
 }

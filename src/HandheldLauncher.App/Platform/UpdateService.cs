@@ -146,7 +146,14 @@ public sealed class UpdateService
     private UpdateInfo? _found;
     private UpdateManager? _foundManager;
     private readonly HandheldLauncher.Core.Services.Updates.RateLimitBackoff _apiBackoff = new();
-    private static readonly HttpClient AtomHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient AtomHttp = CreateAtomHttp();
+
+    private static HttpClient CreateAtomHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("HandheldLauncher-Updater");   // o GitHub pode recusar sem User-Agent
+        return http;
+    }
 
     /// <summary>0.29: resultado de uma verificação, para a tela dizer a verdade.</summary>
     public sealed record CheckResult(string? Version, bool Failed, DateTime? RateLimitedUntilLocal, string Message);
@@ -236,19 +243,26 @@ public sealed class UpdateService
         UpdateInfo? best = null;
         UpdateManager? bestManager = null;
 
-        async Task Try(string? tag, string channel)
+        async Task Try(string baseUrl, string channel, string label)
         {
-            if (tag is null) return;
-            var mgr = new UpdateManager(new SimpleWebSource($"{RepoUrl}/releases/download/{tag}/"),
+            var mgr = new UpdateManager(new SimpleWebSource(baseUrl),
                 new UpdateOptions { ExplicitChannel = channel, AllowVersionDowngrade = channel == "beta" });
             var info = await mgr.CheckForUpdatesAsync();
-            DebugLog.Write($"[UPDATE] Sem API: tag {tag} (canal {channel}) → {(info is null ? "nada novo" : info.TargetFullRelease.Version.ToString())}");
+            DebugLog.Write($"[UPDATE] Sem API: {label} (canal {channel}) → {(info is null ? "nada novo" : info.TargetFullRelease.Version.ToString())}");
             if (info is not null && (best is null || IsNewer(info, best))) { best = info; bestManager = mgr; }
         }
 
-        if (IsBetaChannel) await Try(HandheldLauncher.Core.Services.Updates.ReleaseTags.Newest(tags, beta: true), "beta");
-        // Canal oficial ("win"). No canal beta ele também é olhado: a oficial mais nova vence a beta.
-        await Try(HandheldLauncher.Core.Services.Updates.ReleaseTags.Newest(tags, beta: false), "win");
+        if (IsBetaChannel)
+        {
+            // Sem nenhuma beta no Atom não dá para saber a mais nova: deixa a API decidir.
+            var betaTag = HandheldLauncher.Core.Services.Updates.ReleaseTags.Newest(tags, beta: true)
+                          ?? throw new InvalidOperationException("nenhuma beta no releases.atom");
+            await Try($"{RepoUrl}/releases/download/{betaTag}/", "beta", $"tag {betaTag}");
+        }
+        // Canal oficial ("win"): pelo "latest" do GitHub, que nunca é pré-lançamento e não depende
+        // de a estável ainda aparecer no Atom (ele só lista as ~10 releases mais novas).
+        // No canal beta também é olhado: a oficial mais nova vence a beta.
+        await Try($"{RepoUrl}/releases/latest/download/", "win", "última oficial");
         return (best, bestManager);
     }
 
@@ -281,9 +295,17 @@ public sealed class UpdateService
     {
         if (_pending is not null) { progress?.Invoke(100); return true; }
         if (_found is null || _foundManager is null) return false;
+        // Download parado (Wi-Fi caiu no meio): sem progresso por 90 s, cancela.
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stall.CancelAfter(TimeSpan.FromSeconds(90));
+        stall.Token.ThrowIfCancellationRequested();
         try
         {
-            await _foundManager.DownloadUpdatesAsync(_found, p => progress?.Invoke(Math.Clamp(p, 0, 100)));
+            await _foundManager.DownloadUpdatesAsync(_found, p =>
+            {
+                try { stall.CancelAfter(TimeSpan.FromSeconds(90)); } catch (ObjectDisposedException) { }
+                progress?.Invoke(Math.Clamp(p, 0, 100));
+            }, stall.Token);
             _pending = _found;
             _pendingManager = _foundManager;
             RecordCheck($"versão {PendingVersionText} baixada, pronta pra instalar", ok: true);
@@ -293,6 +315,9 @@ public sealed class UpdateService
         {
             DebugLog.Write($"[UPDATE] Falha ao baixar {AvailableVersionText}: {ex.GetType().Name}: {ex.Message}");
             RecordCheck($"falhou ao baixar ({ex.Message})", ok: false);
+            // Esquece o que achou: a próxima verificação procura de novo (e pode cair na API).
+            _found = null;
+            _foundManager = null;
             return false;
         }
     }

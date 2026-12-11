@@ -34,6 +34,13 @@ public class RecipeDisplayTests
     }
 
     [Fact]
+    public void PortraitReportedScreenCountsAsTheSame()
+    {
+        Assert.False(RecipeDisplay.ShouldSkip(R("1920x1200", 60, null), "1200x1920"));
+        Assert.False(RecipeDisplay.ShouldSkip(R("1920x1200", 60, "1200x1920"), "1920x1200"));
+    }
+
+    [Fact]
     public void WithoutDisplayKeepsTheRest()
     {
         var r = RecipeDisplay.WithoutDisplay(R("1920x1200", 60, "1920x1200"));

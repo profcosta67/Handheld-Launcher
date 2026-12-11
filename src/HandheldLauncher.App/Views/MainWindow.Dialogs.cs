@@ -60,6 +60,12 @@ public partial class MainWindow : Window
         if (_updateRunning) return;
         _updateRunning = true;
         var popup = new UpdateProgressWindow(vm.PendingUpdateVersion);
+        using var cancel = new CancellationTokenSource();
+        popup.CancelRequested += (_, _) =>
+        {
+            DebugLog.Write("[UPDATE] Download cancelado pela pessoa (janela de progresso fechada).");
+            try { cancel.Cancel(); } catch (ObjectDisposedException) { }
+        };
         try
         {
             popup.Show(this);
@@ -69,8 +75,8 @@ public partial class MainWindow : Window
             {
                 popup.SetProgress(p);
                 if (p / 25 != lastLogged / 25) { lastLogged = p; DebugLog.Write($"[UPDATE] Download {p}%"); }
-            }));
-            if (ok) { popup.ShowInstalling(); return; }   // o processo sai em seguida
+            }), cancel.Token);
+            if (ok) return;   // o processo sai em seguida (o anel já mostra "Instalando…")
             popup.ShowFailed("Não deu para atualizar agora");
             await Task.Delay(TimeSpan.FromSeconds(3));
             popup.CloseForReal();
