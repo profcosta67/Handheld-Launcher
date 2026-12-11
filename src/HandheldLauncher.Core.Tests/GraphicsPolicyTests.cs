@@ -37,6 +37,15 @@ public class GraphicsPolicyTests
     }
 
     [Fact]
+    public void RsrAndFsr4AreExclusive()
+    {
+        Assert.False(GraphicsPolicy.Request(Empty with { Rsr = true }, GraphicsFeature.Fsr4, true).State.Rsr);
+        var d = GraphicsPolicy.Request(Empty with { Fsr4 = true }, GraphicsFeature.Rsr, true);
+        Assert.True(d.State.Rsr);
+        Assert.False(d.State.Fsr4);
+    }
+
+    [Fact]
     public void SharpeningAndRsrDoNotStack()
     {
         var d = GraphicsPolicy.Request(Empty with { Sharpening = true }, GraphicsFeature.Rsr, true);
@@ -86,5 +95,30 @@ public class GameFrameGenDetectorTests
             Assert.True(GameFrameGenDetector.Scan(dir));
         }
         finally { Directory.Delete(dir, true); }
+    }
+}
+
+public class FrameGenHudTests
+{
+    [Fact]
+    public void OffShowsNothing() => Assert.Null(FrameGenHud.Describe(FrameGenSource.Off, 30, 60));
+
+    [Fact]
+    public void LosslessMeasured()
+    {
+        Assert.Equal("LS 30→60", FrameGenHud.Describe(FrameGenSource.Lossless, 30.2, 59.8)!.Text);
+        var notGenerating = FrameGenHud.Describe(FrameGenSource.Lossless, 30, 31)!;
+        Assert.True(notGenerating.Warning);
+        Assert.Contains("sem gerar", notGenerating.Text);
+        Assert.Equal("LS ON 30→?", FrameGenHud.Describe(FrameGenSource.Lossless, 30, null)!.Text);
+    }
+
+    [Fact]
+    public void AmdMeasuredOrEstimated()
+    {
+        Assert.Equal("AMD 30→58", FrameGenHud.Describe(FrameGenSource.Amd, 30, 58)!.Text);
+        Assert.Equal("AMD 30→~60", FrameGenHud.Describe(FrameGenSource.Amd, 30, 30)!.Text);
+        Assert.Equal("AMD 30→~60", FrameGenHud.Describe(FrameGenSource.Amd, 30, null)!.Text);
+        Assert.Equal("AMD ON", FrameGenHud.Describe(FrameGenSource.Amd, null, null)!.Text);
     }
 }

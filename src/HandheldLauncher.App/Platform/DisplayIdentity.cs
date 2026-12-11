@@ -38,6 +38,43 @@ internal static class DisplayIdentity
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern bool EnumDisplaySettingsW(string? deviceName, int modeNum, ref DEVMODE devMode);
 
+    /// <summary>0.30: todos os modos (largura, altura, Hz) que a tela principal aceita. Vazio fora do Windows / se falhar.</summary>
+    public static IReadOnlyList<(int Width, int Height, int Hz)> ListModes()
+    {
+        var list = new List<(int, int, int)>();
+        if (!OperatingSystem.IsWindows()) return list;
+        try
+        {
+            var seen = new HashSet<(int, int, int)>();
+            var dm = new DEVMODE { dmDeviceName = "", dmFormName = "" };
+            dm.dmSize = (short)Marshal.SizeOf<DEVMODE>();
+            for (var i = 0; i < 2000 && EnumDisplaySettingsW(null, i, ref dm); i++)
+            {
+                var mode = (dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency);
+                if (mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0 && seen.Add(mode)) list.Add(mode);
+                dm.dmSize = (short)Marshal.SizeOf<DEVMODE>();
+                dm.dmDriverExtra = 0;
+            }
+        }
+        catch (Exception ex) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(ex); }
+        return list;
+    }
+
+    /// <summary>
+    /// 0.30: Hz para a resolução pedida — o atual se a tela aceita nessa resolução, senão o maior
+    /// aceito que não passe do atual (senão o maior de todos). Null se a resolução não existe.
+    /// </summary>
+    public static int? BestHzFor(int width, int height, int currentHz)
+    {
+        var w = Math.Max(width, height); var h = Math.Min(width, height);
+        var hz = ListModes().Where(m => Math.Max(m.Width, m.Height) == w && Math.Min(m.Width, m.Height) == h)
+                            .Select(m => m.Hz).Where(x => x > 1).Distinct().ToList();
+        if (hz.Count == 0) return null;
+        if (hz.Contains(currentHz)) return currentHz;
+        var below = hz.Where(x => x <= currentHz).ToList();
+        return below.Count > 0 ? below.Max() : hz.Max();
+    }
+
     /// <summary>"LxA" do maior modo da tela principal, ou null fora do Windows / se falhar.</summary>
     public static string? CurrentKey()
     {

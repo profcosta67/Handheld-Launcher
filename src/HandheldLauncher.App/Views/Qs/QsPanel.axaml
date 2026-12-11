@@ -230,10 +230,15 @@
           <Border x:Name="AmdCard" Classes="qsGroup">
             <StackPanel Spacing="0">
               <TextBlock Text="Gráficos AMD" Classes="qsGroupTitle" />
+              <!-- Ampliação de imagem: uma só (RSR = qualquer jogo; FSR 4.1 = jogos DX12 com FSR 3.1) -->
+              <WrapPanel HorizontalAlignment="Center">
+                <Button x:Name="BtnUpOff" Content="Sem ampliação" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="up-off" />
+                <Button x:Name="BtnRsr" Content="RSR" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="rsr" />
+                <Button x:Name="BtnFsr4" Content="FSR 4.1" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="fsr4" />
+              </WrapPanel>
               <WrapPanel HorizontalAlignment="Center">
                 <Button x:Name="BtnAntiLag" Content="Anti-Lag" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="antilag" />
                 <Button x:Name="BtnSharpen" Content="Nitidez" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="sharpen" />
-                <Button x:Name="BtnRsr" Content="RSR" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="rsr" />
                 <Button x:Name="BtnChill" Content="Chill" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="chill" />
               </WrapPanel>
               <TextBlock x:Name="TxtGraphicsStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"

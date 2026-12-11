@@ -173,7 +173,7 @@ public partial class QsPanel : UserControl
         _cards.Add(AmdCard);
         _cards.Add(CaptureCard);
         _losslessButtons.AddRange(new[] { BtnFgOff, BtnFgAmd, BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
-        _amdButtons.AddRange(new[] { BtnAntiLag, BtnSharpen, BtnRsr, BtnChill });
+        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
@@ -189,7 +189,7 @@ public partial class QsPanel : UserControl
     public event EventHandler<bool>? LosslessToggled;
     /// <summary>0.30: escolha da geração de quadros (desligada / AMD / Lossless).</summary>
     public event EventHandler<HandheldLauncher.Core.Services.Graphics.FrameGenSource>? FrameGenRequested;
-    /// <summary>0.30: liga/desliga um recurso do driver AMD ("antilag", "sharpen", "rsr", "chill").</summary>
+    /// <summary>0.30: liga/desliga um recurso do driver AMD ("antilag", "sharpen", "chill", ampliação "up-off"/"rsr"/"fsr4").</summary>
     public event EventHandler<string>? AmdFeatureRequested;
     /// <summary>0.30: o limite de FPS do TDP inteligente mudou (o OverlayWindow desliga o Chill).</summary>
     public event EventHandler<bool>? SmartFpsLimitChanged;
@@ -654,7 +654,7 @@ public partial class QsPanel : UserControl
     }
 
     /// <summary>0.30: mostra o estado real da geração de quadros e dos recursos AMD.</summary>
-    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status)
+    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status, bool fsr4Available = false)
     {
         var fg = state.FrameGen;
         _losslessOn = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
@@ -666,6 +666,9 @@ public partial class QsPanel : UserControl
         BtnAntiLag.Classes.Set("active", state.AntiLag);
         BtnSharpen.Classes.Set("active", state.Sharpening);
         BtnRsr.Classes.Set("active", state.Rsr);
+        BtnFsr4.Classes.Set("active", state.Fsr4);
+        BtnUpOff.Classes.Set("active", !state.Rsr && !state.Fsr4);
+        BtnFsr4.IsEnabled = amdAvailable && fsr4Available;
         BtnChill.Classes.Set("active", state.Chill);
         TxtGraphicsStatus.Text = status;
     }
@@ -942,6 +945,15 @@ public partial class QsPanel : UserControl
             _resolutionButtons.Add(button);
             ResolutionHost.Children.Add(button);
         }
+    }
+
+    /// <summary>0.30: resoluções da tela atual (refeitas a cada abertura: o dock troca a tela).</summary>
+    public void SetResolutions(IReadOnlyList<ScreenPreset> presets, string? currentWxh)
+    {
+        var tags = presets.Select(p => $"{p.Width}x{p.Height}").ToList();
+        if (!tags.SequenceEqual(_resolutionButtons.Select(b => b.Tag?.ToString() ?? "")))
+            BuildResolutions(presets);
+        foreach (var b in _resolutionButtons) b.Classes.Set("active", Equals(b.Tag, currentWxh));
     }
 
     private void ActivateResolution(Button button)

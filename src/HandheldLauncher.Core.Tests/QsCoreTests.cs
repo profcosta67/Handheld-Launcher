@@ -127,3 +127,32 @@ public class QsPowerPresetsTests
         Assert.Equal(35, QsPowerPresets.Resolve(PowerPreset.Custom, maxWatts: 5, minWatts: 35, customWatts: 99));
     }
 }
+
+public class ScreenPresetsFromModesTests
+{
+    [Fact]
+    public void DockMonitorShowsItsOwnResolutions()
+    {
+        var modes = new[] { (2560, 1440), (1920, 1080), (1600, 900), (1280, 720), (1920, 1200), (1280, 1024), (800, 600), (2560, 1440) };
+        var p = ScreenPresets.FromModes(modes)!;
+        Assert.Equal(new[] { "720p", "900p", "1080p", "1440p" }, p.Select(x => x.Label));
+        Assert.Equal(2560, p[^1].Width);
+    }
+
+    [Fact]
+    public void LegionPanelInPortraitIsReadAsLandscape()
+    {
+        var modes = new[] { (1200, 1920), (1080, 1728), (900, 1440), (800, 1280) };
+        var p = ScreenPresets.FromModes(modes)!;
+        Assert.Equal("1200p", p[^1].Label);
+        Assert.Equal(1920, p[^1].Width);
+        Assert.Contains(p, x => x.Label == "800p");
+    }
+
+    [Fact]
+    public void UselessListFallsBack()
+    {
+        Assert.Null(ScreenPresets.FromModes(null));
+        Assert.Null(ScreenPresets.FromModes(new[] { (1920, 1080) }));
+    }
+}

@@ -16,6 +16,7 @@ public partial class OverlayWindow
     private GraphicsState _gfx = new();
     private bool _amdAvailable;
     private bool _afmfAvailable;
+    private bool _fsr4Available;
     private bool _gfxWired;
     private bool _gfxBusy;
     /// <summary>AFMF ligado no driver de verdade (pode estar ligado junto com o Lossless, vindo do Adrenalin).</summary>
@@ -38,7 +39,7 @@ public partial class OverlayWindow
     {
         WireGraphics();
         var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
-        var (available, afmf, antiLag, sharpen, rsr, chill, gameFg) = await Task.Run(() =>
+        var (available, afmf, antiLag, sharpen, rsr, chill, fsr4, gameFg) = await Task.Run(() =>
         {
             var ok = AmdGraphics.Available;
             bool? a = ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) : null;
@@ -47,6 +48,7 @@ public partial class OverlayWindow
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Chill) : null,
+                ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) : null,
                 GameFrameGenDetector.Scan(gameDir));
         });
 
@@ -56,16 +58,20 @@ public partial class OverlayWindow
         _amdAvailable = available;
         _afmfAvailable = afmf is not null;
         _afmfReal = afmf == true;
+        _fsr4Available = fsr4 is not null;
         _gfx = new GraphicsState
         {
             FrameGen = _lsfgIsActive ? FrameGenSource.Lossless : afmf == true ? FrameGenSource.Amd : FrameGenSource.Off,
             AntiLag = antiLag == true,
             Sharpening = sharpen == true,
             Rsr = rsr == true,
+            Fsr4 = fsr4 == true,
             Chill = chill == true,
             SmartFpsLimit = limit,
             GameFrameGen = gameFg,
         };
+
+        FrameGenStatus.Source = _gfx.FrameGen;   // indicador "FG" do HUD
 
         if (status.Length == 0)
         {
@@ -73,7 +79,7 @@ public partial class OverlayWindow
             else if (gameFg == true) status = "O jogo está com a geração de quadros dele ligada.";
             else if (_afmfReal && _lsfgIsActive) status = "AMD e Lossless estão ligados juntos: escolha um.";
         }
-        NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status);
+        NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status, _fsr4Available);
     }
 
     private async Task RequestFrameGenAsync(FrameGenSource source)
@@ -101,7 +107,9 @@ public partial class OverlayWindow
             "antilag" => GraphicsFeature.AntiLag,
             "sharpen" => GraphicsFeature.Sharpening,
             "rsr" => GraphicsFeature.Rsr,
+            "fsr4" => GraphicsFeature.Fsr4,
             "chill" => GraphicsFeature.Chill,
+            "up-off" => GraphicsFeature.Rsr,   // "Sem ampliação": desliga RSR e FSR 4.1
             _ => (GraphicsFeature?)null,
         };
         if (feature is null) return;
@@ -109,14 +117,24 @@ public partial class OverlayWindow
         try
         {
             await RefreshGraphicsAsync();
-            var on = !(feature switch
+            GraphicsPolicy.Decision decision;
+            bool on;
+            if (tag == "up-off")
             {
-                GraphicsFeature.AntiLag => _gfx.AntiLag,
-                GraphicsFeature.Sharpening => _gfx.Sharpening,
-                GraphicsFeature.Rsr => _gfx.Rsr,
-                _ => _gfx.Chill,
-            });
-            var decision = GraphicsPolicy.Request(_gfx, feature.Value, on);
+                on = false;
+                decision = new GraphicsPolicy.Decision(true, _gfx with { Rsr = false, Fsr4 = false }, Array.Empty<string>());
+            }
+            else
+            {
+                // Ampliação: tocar na já escolhida não desliga (para isso há "Sem ampliação").
+                on = feature is GraphicsFeature.Rsr or GraphicsFeature.Fsr4 || !(feature switch
+                {
+                    GraphicsFeature.AntiLag => _gfx.AntiLag,
+                    GraphicsFeature.Sharpening => _gfx.Sharpening,
+                    _ => _gfx.Chill,
+                });
+                decision = GraphicsPolicy.Request(_gfx, feature.Value, on);
+            }
             var notes = new List<string>(decision.Notes);
             if (decision.Allowed) notes.AddRange(await ApplyGraphicsAsync(_gfx, decision.State));
             DebugLog.Write($"[GRAFICOS] {feature} → {(on ? "ligar" : "desligar")}: {(decision.Allowed ? "ok" : "recusado")}{(notes.Count > 0 ? " · " + string.Join(" ", notes) : "")}");
@@ -153,6 +171,7 @@ public partial class OverlayWindow
             await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, false, "AMD Fluid Motion Frames", failures);
         var frameGenOffFailed = failures.Count > 0;
         if (from.Rsr && !to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, false, "Radeon Super Resolution", failures);
+        if (from.Fsr4 && !to.Fsr4) await SetAmdAsync(AmdGraphics.Feature.FsrUpgrade, false, "FSR 4.1", failures);
         if (from.Sharpening && !to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, false, "Nitidez", failures);
         if (from.Chill && !to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, false, "Radeon Chill", failures);
         if (from.AntiLag && !to.AntiLag) await SetAmdAsync(AmdGraphics.Feature.AntiLag, false, "Anti-Lag", failures);
@@ -163,6 +182,7 @@ public partial class OverlayWindow
         if (!from.Chill && to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, true, "Radeon Chill", failures);
         if (!from.Sharpening && to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, true, "Nitidez", failures);
         if (!from.Rsr && to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, true, "Radeon Super Resolution", failures);
+        if (!from.Fsr4 && to.Fsr4) await SetAmdAsync(AmdGraphics.Feature.FsrUpgrade, true, "FSR 4.1", failures);
         // Nunca duas: se a outra geração de quadros não desligou, a nova não liga.
         if (frameGenOffFailed && to.FrameGen != FrameGenSource.Off && to.FrameGen != from.FrameGen)
             failures.Add($"{GraphicsPolicy.Name(to.FrameGen)} não ligada: a outra não desligou.");

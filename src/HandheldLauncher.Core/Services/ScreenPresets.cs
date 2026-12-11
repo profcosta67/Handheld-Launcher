@@ -54,6 +54,41 @@ public static class ScreenPresets
         return ForNativePanel(nativeWidth, nativeHeight);
     }
 
+    private static readonly int[] PreferredHeights = { 2160, 1600, 1440, 1200, 1080, 900, 800, 720 };
+
+    /// <summary>
+    /// 0.30 — Resoluções a partir dos modos que a TELA ATUAL aceita (11/12: no dock, com um monitor
+    /// 2560x1440, o QS só oferecia 900p–1200p do Legion). Pega a maior (nativa) e até mais três com
+    /// a mesma proporção, preferindo as alturas comuns. Null se a lista não serve (cai no
+    /// <see cref="ForDevice"/>).
+    /// </summary>
+    public static IReadOnlyList<ScreenPreset>? FromModes(IEnumerable<(int Width, int Height)>? modes, int max = 4)
+    {
+        if (modes is null) return null;
+        var all = modes.Where(m => m.Width > 0 && m.Height > 0)
+                       .Select(m => (W: Math.Max(m.Width, m.Height), H: Math.Min(m.Width, m.Height)))
+                       .Distinct().ToList();
+        if (all.Count == 0) return null;
+        var native = all.OrderByDescending(m => (long)m.W * m.H).First();
+        var aspect = (double)native.W / native.H;
+        var sameAspect = all.Where(m => m.H >= 720 && Math.Abs((double)m.W / m.H - aspect) / aspect <= 0.02)
+                            .GroupBy(m => m.H).Select(g => g.OrderByDescending(m => m.W).First())
+                            .OrderByDescending(m => m.H).ToList();
+        var picked = new List<(int W, int H)> { native };
+        foreach (var m in sameAspect.Where(m => m.H != native.H && Array.IndexOf(PreferredHeights, m.H) >= 0))
+        {
+            if (picked.Count >= max) break;
+            picked.Add(m);
+        }
+        foreach (var m in sameAspect.Where(m => !picked.Contains(m)))
+        {
+            if (picked.Count >= max) break;
+            picked.Add(m);
+        }
+        if (picked.Count < 2) return null;
+        return picked.OrderBy(m => m.H).Select(m => new ScreenPreset($"{m.H}p", m.W, m.H)).ToList();
+    }
+
     /// <summary>
     /// Fallback: a nativa + as duas abaixo dela, sem inventar resoluções que o
     /// painel não tem (ex.: um painel 1280×800 não deve oferecer 1080p).

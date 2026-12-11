@@ -11,6 +11,8 @@ public sealed record GraphicsState
     public bool Sharpening { get; init; }
     /// <summary>Radeon Super Resolution (ampliação de imagem do driver).</summary>
     public bool Rsr { get; init; }
+    /// <summary>FSR 4.1 pelo driver (troca o FSR 3.1 dos jogos DirectX 12).</summary>
+    public bool Fsr4 { get; init; }
     public bool Chill { get; init; }
     /// <summary>Limite de FPS do TDP inteligente.</summary>
     public bool SmartFpsLimit { get; init; }
@@ -18,13 +20,13 @@ public sealed record GraphicsState
     public bool? GameFrameGen { get; init; }
 }
 
-public enum GraphicsFeature { FrameGen, AntiLag, Sharpening, Rsr, Chill, SmartFpsLimit }
+public enum GraphicsFeature { FrameGen, AntiLag, Sharpening, Rsr, Fsr4, Chill, SmartFpsLimit }
 
 /// <summary>
 /// 0.30 — Regras para nunca ligar duas coisas que brigam (pedido do usuário em 11/12):
 /// <list type="bullet">
 /// <item>uma geração de quadros só: AMD (AFMF) ou Lossless, e nenhuma se o jogo já tem a dele ligada;</item>
-/// <item>um ampliador de imagem só: RSR não junto com o Lossless;</item>
+/// <item>um ampliador de imagem só: RSR não junto com o Lossless nem com o FSR 4.1 do driver;</item>
 /// <item>nitidez do driver não junto com o RSR (ele já aplica nitidez);</item>
 /// <item>um limitador de FPS só: Chill não junto com o limite do TDP inteligente.</item>
 /// </list>
@@ -48,6 +50,7 @@ public static class GraphicsPolicy
                 GraphicsFeature.AntiLag => s with { AntiLag = false },
                 GraphicsFeature.Sharpening => s with { Sharpening = false },
                 GraphicsFeature.Rsr => s with { Rsr = false },
+                GraphicsFeature.Fsr4 => s with { Fsr4 = false },
                 GraphicsFeature.Chill => s with { Chill = false },
                 GraphicsFeature.SmartFpsLimit => s with { SmartFpsLimit = false },
                 _ => s,
@@ -78,7 +81,20 @@ public static class GraphicsPolicy
                     notes.Add("Nitidez desligada: o Radeon Super Resolution já aplica nitidez.");
                     s = s with { Sharpening = false };
                 }
+                if (s.Fsr4)
+                {
+                    notes.Add("FSR 4.1 desligado: uma ampliação de imagem só.");
+                    s = s with { Fsr4 = false };
+                }
                 return new Decision(true, s with { Rsr = true }, notes);
+
+            case GraphicsFeature.Fsr4:
+                if (s.Rsr)
+                {
+                    notes.Add("Radeon Super Resolution desligado: uma ampliação de imagem só.");
+                    s = s with { Rsr = false };
+                }
+                return new Decision(true, s with { Fsr4 = true }, notes);
 
             case GraphicsFeature.Sharpening:
                 if (s.Rsr)

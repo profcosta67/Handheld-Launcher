@@ -50,6 +50,8 @@ public sealed class GameRecipe
     public bool? AmdAntiLag { get; set; }
     public bool? AmdSharpening { get; set; }
     public bool? AmdSuperResolution { get; set; }
+    /// <summary>0.30: FSR 4.1 pelo driver (jogos DX12 com FSR 3.1).</summary>
+    public bool? AmdFsr4 { get; set; }
     public bool? AmdChill { get; set; }
 
     /// <summary>
@@ -83,6 +85,7 @@ public sealed class GameRecipe
         // foi salva de um estado já coerente), geração de quadros por último.
         if (AmdAntiLag is { } al) list.Add((RecipeKnobs.AmdAntiLag, al ? "on" : "off"));
         if (AmdSuperResolution is { } rsr) list.Add((RecipeKnobs.AmdSuperResolution, rsr ? "on" : "off"));
+        if (AmdFsr4 is { } fsr) list.Add((RecipeKnobs.AmdFsr4, fsr ? "on" : "off"));
         if (AmdSharpening is { } sh) list.Add((RecipeKnobs.AmdSharpening, sh ? "on" : "off"));
         if (AmdChill is { } ch) list.Add((RecipeKnobs.AmdChill, ch ? "on" : "off"));
         if (!string.IsNullOrWhiteSpace(FrameGen)) list.Add((RecipeKnobs.FrameGen, FrameGen!));
@@ -110,6 +113,7 @@ public static class RecipeKnobs
     public const string AmdSharpening = "amd-nitidez";
     public const string AmdSuperResolution = "amd-rsr";
     public const string AmdChill = "amd-chill";
+    public const string AmdFsr4 = "amd-fsr4";
 
     /// <summary>0.30: valores dos botões liga/desliga e da geração de quadros em português.</summary>
     public static string ValueText(string? value) => value?.ToLowerInvariant() switch
@@ -137,6 +141,7 @@ public static class RecipeKnobs
         AmdSharpening => "Nitidez",
         AmdSuperResolution => "Radeon Super Resolution",
         AmdChill => "Radeon Chill",
+        AmdFsr4 => "FSR 4.1",
         _ => knob,
     };
 }

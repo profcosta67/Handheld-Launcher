@@ -63,7 +63,16 @@ public partial class OverlayWindow
                 if (IsOn(v) && _lsfgIsActive) { DebugLog.Write("[RECEITA] RSR não ligado: o Lossless está ligado."); return false; }
                 if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) == true)
                     AmdGraphics.SetEnabled(AmdGraphics.Feature.Sharpening, false);
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) == true)
+                    AmdGraphics.SetEnabled(AmdGraphics.Feature.FsrUpgrade, false);
                 return WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v);
+            }));
+            list.Add(new Knob(RecipeKnobs.AmdFsr4, () => ReadRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade), v =>
+            {
+                // Uma ampliação só: ligar o FSR 4.1 desliga o RSR.
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true)
+                    AmdGraphics.SetEnabled(AmdGraphics.Feature.SuperResolution, false);
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade, v);
             }));
             list.Add(new Knob(RecipeKnobs.AmdChill, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Chill), v =>
             {
@@ -204,6 +213,7 @@ public partial class OverlayWindow
             if (restoredFirst is not null)
                 DebugLog.Write($"[RECEITA] Desfeita a receita pendente de '{restoredFirst.Title}' antes: {restoredFirst.Summary()}");
             DebugLog.Write($"[RECEITA] '{title}' aplicada: {report.Summary()}");
+            _ = RefreshGraphicsIfIdleAsync();   // 0.30: indicador FG do HUD e QS com o estado novo
             return report;
         }
         catch (Exception ex)
@@ -225,7 +235,10 @@ public partial class OverlayWindow
             }
             var report = Recipes.Restore();
             if (report is not null)
+            {
                 DebugLog.Write($"[RECEITA] Desfeita ({reason}) a receita de '{report.Title}': {report.Summary()}");
+                _ = RefreshGraphicsIfIdleAsync();
+            }
             return report;
         }
         catch (Exception ex)
@@ -272,6 +285,7 @@ public partial class OverlayWindow
             AmdAntiLag = ReadAmdBool(AmdGraphics.Feature.AntiLag),
             AmdSharpening = ReadAmdBool(AmdGraphics.Feature.Sharpening),
             AmdSuperResolution = ReadAmdBool(AmdGraphics.Feature.SuperResolution),
+            AmdFsr4 = ReadAmdBool(AmdGraphics.Feature.FsrUpgrade),
             AmdChill = ReadAmdBool(AmdGraphics.Feature.Chill),
             Notes = existing?.Notes ?? "",
         };

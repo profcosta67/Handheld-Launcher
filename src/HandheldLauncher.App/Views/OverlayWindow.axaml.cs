@@ -403,6 +403,8 @@ public partial class OverlayWindow : Window
         {
             _lsfgIsActive = false;
             UpdateLsfgButtonState();
+            if (FrameGenStatus.Source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless)
+                FrameGenStatus.Source = HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
         }
     }
 }

@@ -9,7 +9,7 @@ namespace HandheldLauncher.App.Platform;
 /// Só as interfaces em C do SDK, chamadas por ponteiro de função — nenhum código da AMD copiado.
 ///
 /// Recursos: AMD Fluid Motion Frames (geração de quadros), Anti-Lag, Chill, Image Sharpening,
-/// Radeon Super Resolution. Todos são ajustes GLOBAIS do driver (os mesmos da aba
+/// Radeon Super Resolution e o FSR pelo driver (FSR 4.1 no lugar do FSR 3.1 dos jogos). Todos são ajustes GLOBAIS do driver (os mesmos da aba
 /// "Placa gráfica" do Adrenalin).
 ///
 /// Tudo em melhor esforço: sem driver AMD, driver antigo ou qualquer erro, <see cref="Available"/>
@@ -17,7 +17,7 @@ namespace HandheldLauncher.App.Platform;
 /// </summary>
 internal static unsafe class AmdGraphics
 {
-    public enum Feature { FluidMotionFrames, AntiLag, Chill, Sharpening, SuperResolution }
+    public enum Feature { FluidMotionFrames, AntiLag, Chill, Sharpening, SuperResolution, FsrUpgrade }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibraryW(string fileName);
@@ -33,11 +33,12 @@ internal static unsafe class AmdGraphics
     private const int IfaceRelease = 1, IfaceQueryInterface = 2;
     private const int ListSize = 3, GpuListAt = 11;
     private const int SvcGetAntiLag = 3, SvcGetChill = 4, SvcGetImageSharpening = 6, SvcGetRsr = 14, Svc1GetAfmf = 17;
+    private const int Svc3GetFsr = 19;   // I3DSettings3.h: GetFidelityFXSuperResolution(gpu, ...)
     private const int FeatIsSupported = 3, FeatIsEnabled = 4;
 
     private static readonly object Gate = new();
     private static bool _tried;
-    private static IntPtr _system, _services, _services1, _gpu;
+    private static IntPtr _system, _services, _services1, _services3, _gpu;
 
     /// <summary>Motivo de não estar disponível (para o log e a tela).</summary>
     public static string Status { get; private set; } = "não verificado";
@@ -94,6 +95,40 @@ internal static unsafe class AmdGraphics
         }
     }
 
+    private const int SystemGetPerfServices = 9, PerfGetCurrentFps = 20, FpsValue = 4;
+    private static long _fpsAtTicks;
+    private static int? _fpsCached;
+
+    /// <summary>
+    /// FPS que o driver informa (com o AFMF, inclui os quadros gerados). O driver só informa em
+    /// tela cheia exclusiva e a leitura é lenta: guardado por 2 s. Null = sem leitura.
+    /// </summary>
+    public static int? CurrentDriverFps()
+    {
+        var now = Environment.TickCount64;
+        if (now - Interlocked.Read(ref _fpsAtTicks) < 2000) return _fpsCached;
+        lock (Gate)
+        {
+            if (now - _fpsAtTicks < 2000) return _fpsCached;
+            _fpsAtTicks = now;
+            _fpsCached = null;
+            EnsureInit();
+            if (_system == IntPtr.Zero) return null;
+            IntPtr perf = IntPtr.Zero, fps = IntPtr.Zero;
+            try
+            {
+                if (!Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(_system, SystemGetPerfServices))(_system, &perf)) || perf == IntPtr.Zero) return null;
+                if (!Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(perf, PerfGetCurrentFps))(perf, &fps)) || fps == IntPtr.Zero) return null;
+                int value = 0;
+                if (Ok(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(fps, FpsValue))(fps, &value)) && value > 0 && value < 1000)
+                    _fpsCached = value;
+                return _fpsCached;
+            }
+            catch (Exception ex) { DebugLog.Swallowed(ex); return null; }
+            finally { Release(fps); Release(perf); }
+        }
+    }
+
     // ----------------------------------------------------------------- interno
 
     private static int SetEnabledSlot(Feature f) => f switch
@@ -102,6 +137,7 @@ internal static unsafe class AmdGraphics
         Feature.FluidMotionFrames => 5,   // IsSupported, IsEnabled, SetEnabled
         Feature.AntiLag => 5,             // IsSupported, IsEnabled, SetEnabled
         Feature.SuperResolution => 5,     // IsSupported, IsEnabled, SetEnabled, GetSharpnessRange...
+        Feature.FsrUpgrade => 5,          // IsSupported, IsEnabled, SetEnabled (IADLX3DFidelityFXSuperResolution)
         Feature.Sharpening => 7,          // ..., GetSharpnessRange, GetSharpness, SetEnabled, SetSharpness
         Feature.Chill => 8,               // ..., GetFPSRange, GetMinFPS, GetMaxFPS, SetEnabled, SetMinFPS, SetMaxFPS
         _ => throw new ArgumentOutOfRangeException(nameof(f)),
@@ -152,8 +188,17 @@ internal static unsafe class AmdGraphics
                 r = ((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr*, int>)VtblSlot(services, IfaceQueryInterface))(services, iid, &services1);
             }
             _services1 = Ok(r) ? services1 : IntPtr.Zero;
+
+            // FSR 4 pelo driver (troca o FSR 3.1 dos jogos) fica na versão 3 do serviço 3D.
+            IntPtr services3 = IntPtr.Zero;
+            fixed (char* iid3 = "IADLX3DSettingsServices3")
+            {
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr*, int>)VtblSlot(services, IfaceQueryInterface))(services, iid3, &services3);
+            }
+            _services3 = Ok(r) ? services3 : IntPtr.Zero;
             _services = services;
-            Status = _services1 != IntPtr.Zero ? "ok" : "ok (driver sem AMD Fluid Motion Frames no ADLX)";
+            Status = (_services1 != IntPtr.Zero ? "ok" : "ok (driver sem AMD Fluid Motion Frames no ADLX)")
+                     + (_services3 != IntPtr.Zero ? "" : "; sem FSR pelo driver");
             Log();
         }
         catch (Exception ex)
@@ -176,6 +221,10 @@ internal static unsafe class AmdGraphics
             case Feature.FluidMotionFrames:
                 if (_services1 == IntPtr.Zero) return IntPtr.Zero;
                 r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(_services1, Svc1GetAfmf))(_services1, &obj);
+                break;
+            case Feature.FsrUpgrade:
+                if (_services3 == IntPtr.Zero || _gpu == IntPtr.Zero) return IntPtr.Zero;
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)VtblSlot(_services3, Svc3GetFsr))(_services3, _gpu, &obj);
                 break;
             case Feature.SuperResolution:
                 r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(_services, SvcGetRsr))(_services, &obj);

@@ -575,6 +575,17 @@ public partial class OverlayWindow
         // só aparece quando uma tentativa real falhar (ver ApplyTdpWattsFromQs).
         NewQsPanel.HideElevationWarning();
         _ = RefreshGraphicsIfIdleAsync();   // 0.30: geração de quadros e recursos AMD, lidos do driver
+        // 0.30: resoluções da tela em uso agora (Legion ou monitor no dock).
+        if (OperatingSystem.IsWindows()
+            && HandheldLauncher.Core.Services.ScreenPresets.FromModes(DisplayIdentity.ListModes().Select(m => (m.Width, m.Height))) is { } presets)
+        {
+            var (res, _) = ReadDisplay();
+            string? current = null;
+            var parts = (res ?? "").Split('x');
+            if (parts.Length == 2 && int.TryParse(parts[0], out var cw) && int.TryParse(parts[1], out var chh))
+                current = $"{Math.Max(cw, chh)}x{Math.Min(cw, chh)}";
+            NewQsPanel.SetResolutions(presets, current);
+        }
     }
 
     /// <summary>
