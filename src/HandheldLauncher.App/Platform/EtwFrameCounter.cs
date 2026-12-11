@@ -29,6 +29,14 @@ internal sealed class EtwFrameCounter : IDisposable
     private const ushort DxgiPresentStart = 42;
     private static readonly Guid D3D9Provider = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     private const ushort D3D9PresentStart = 1;
+    // 0.30: provedor "Intel-PresentMon" (MIT, github.com/GameTechDev/PresentMon) — o driver AMD
+    // marca por ele cada quadro gerado pelo AFMF (FrameType = 100). PresentFrameType = id 1,
+    // FlipFrameType = id 2; nível 4, palavra-chave 1.
+    private static readonly Guid PresentMonProvider = new("ECAA4712-4644-442F-B94C-A32F6CF8A499");
+    private const byte FrameTypeAmdAfmf = 100;
+    private readonly Queue<long> _afmfPresent = new();
+    private readonly Queue<long> _afmfFlip = new();
+    private long _presentMonLastSeen;
 
     private static readonly long WindowTicks = Stopwatch.Frequency * 2;      // janela de 2 s
     private static readonly long KeepTicks = Stopwatch.Frequency * 3;
@@ -92,7 +100,7 @@ internal sealed class EtwFrameCounter : IDisposable
             if (!_running) return;
             _running = false;
             StopSessionUnlocked();
-            lock (_framesGate) _frames.Clear();
+            lock (_framesGate) { _frames.Clear(); _afmfPresent.Clear(); _afmfFlip.Clear(); _presentMonLastSeen = 0; }
             DebugLog.Write("[FPS-PROPRIO] Medição própria de FPS desligada.");
         }
     }
@@ -183,6 +191,10 @@ internal sealed class EtwFrameCounter : IDisposable
         var d3d9 = D3D9Provider;
         var e1 = EnableTraceEx2(_sessionHandle, ref dxgi, EventControlCodeEnableProvider, TraceLevelInformation, ulong.MaxValue, 0, 0, IntPtr.Zero);
         var e2 = EnableTraceEx2(_sessionHandle, ref d3d9, EventControlCodeEnableProvider, TraceLevelInformation, ulong.MaxValue, 0, 0, IntPtr.Zero);
+        // 0.30: quadros gerados pelo AFMF (sem ele a medição continua igual).
+        var pm = PresentMonProvider;
+        var e3 = EnableTraceEx2(_sessionHandle, ref pm, EventControlCodeEnableProvider, 4, 1, 0, 0, IntPtr.Zero);
+        if (e3 != 0) DebugLog.Write($"[FPS-PROPRIO] Provedor de tipo de quadro (AFMF) não assinado (erro {e3}).");
         if (e1 != 0 && e2 != 0)
         {
             DebugLog.Write($"[FPS-PROPRIO] Não consegui assinar os eventos (DXGI erro {e1}, D3D9 erro {e2}).");
@@ -282,8 +294,13 @@ internal sealed class EtwFrameCounter : IDisposable
         {
             // EVENT_RECORD.EventHeader: ProcessId @12, ProviderId @24, EventDescriptor.Id @40.
             var id = (ushort)Marshal.ReadInt16(record, 40);
-            if (id != DxgiPresentStart && id != D3D9PresentStart) return;
+            if (id != DxgiPresentStart && id != D3D9PresentStart && id != 2) return;
             var provider = ReadGuid(record, 24);
+            if (provider == PresentMonProvider)
+            {
+                if (_running) OnFrameTypeEvent(record, id);
+                return;
+            }
             if (!(id == DxgiPresentStart && provider == DxgiProvider)
                 && !(id == D3D9PresentStart && provider == D3D9Provider)) return;
 
@@ -313,6 +330,54 @@ internal sealed class EtwFrameCounter : IDisposable
         {
             // Nunca deixar exceção escapar para o código nativo.
         }
+    }
+
+    /// <summary>
+    /// 0.30: evento de tipo de quadro do driver. EVENT_RECORD (x64): UserDataLength @86, UserData @96.
+    /// PresentFrameType: FrameId u32, FrameType u8 @4. FlipFrameType: VidPnSourceId u32, LayerIndex u32,
+    /// PresentId u64, FrameType u8 @16.
+    /// </summary>
+    private void OnFrameTypeEvent(IntPtr record, ushort id)
+    {
+        var length = (ushort)Marshal.ReadInt16(record, 86);
+        var data = Marshal.ReadIntPtr(record, 96);
+        if (data == IntPtr.Zero) return;
+        var offset = id == 1 ? 4 : id == 2 ? 16 : -1;
+        if (offset < 0 || length < offset + 1) return;
+        var stamp = Marshal.ReadInt64(record, 16);
+        var type = Marshal.ReadByte(data, offset);
+        lock (_framesGate)
+        {
+            _presentMonLastSeen = stamp;
+            if (type != FrameTypeAmdAfmf) return;
+            var queue = id == 1 ? _afmfPresent : _afmfFlip;
+            queue.Enqueue(stamp);
+            while (queue.Count > 0 && stamp - queue.Peek() > KeepTicks) queue.Dequeue();
+            if (queue.Count > 2000) queue.Dequeue();
+        }
+    }
+
+    /// <summary>
+    /// 0.30: quadros por segundo gerados pelo AFMF, contados pelo próprio driver. Null = o driver
+    /// não mandou nenhum evento de tipo de quadro nos últimos 3 s (não dá para saber);
+    /// 0 = ele manda eventos, mas nenhum quadro gerado.
+    /// </summary>
+    public double? TryGetAfmfFps()
+    {
+        if (!IsRunning) return null;
+        lock (_framesGate)
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (_presentMonLastSeen == 0 || now - _presentMonLastSeen > KeepTicks) return null;
+            return Math.Max(Rate(_afmfPresent, now), Rate(_afmfFlip, now));
+        }
+    }
+
+    private static double Rate(Queue<long> queue, long now)
+    {
+        var n = 0;
+        foreach (var t in queue) if (now - t <= WindowTicks + Stopwatch.Frequency) n++;   // ~3 s (entrega em lotes)
+        return n / ((WindowTicks + Stopwatch.Frequency) / (double)Stopwatch.Frequency);
     }
 
     private static Guid ReadGuid(IntPtr p, int offset)

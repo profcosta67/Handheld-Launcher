@@ -195,6 +195,7 @@ public sealed class PerformanceHud : IDisposable
     private int _losslessPid;
     private long _losslessPidAt;
     private long _afmfCheckedAt;
+    private long _fgLoggedAt;
 
     /// <summary>"FG AMD 30→60" / "FG LS 30→60" / "FG LS sem gerar" — null com a geração desligada.</summary>
     private HandheldLauncher.Core.Services.Graphics.FrameGenHud.Line? FrameGenLine(FrameStats? frames)
@@ -211,7 +212,8 @@ public sealed class PerformanceHud : IDisposable
                 FrameGenStatus.Source = source;
             }
         }
-        var wantEtw = source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && !_stop;
+        // ETW: no Lossless conta os quadros dele; na AMD conta os quadros que o driver marca como gerados.
+        var wantEtw = source != HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off && !_stop;
         if (wantEtw != _fgEtwHeld)
         {
             // Se não ligou (ex.: sem administrador), tenta de novo só a cada 30 s.
@@ -243,11 +245,23 @@ public sealed class PerformanceHud : IDisposable
                 output = fps ?? (now - _fgEtwSince > 3_000 && _losslessPid > 0 ? 0 : null);
             }
             else if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd)
+            {
+                // Quadros gerados contados pelo driver (eventos de tipo de quadro); senão o FPS do driver (só tela cheia exclusiva).
+                var afmf = _fgEtwHeld && now - _fgEtwSince > 3_000 ? EtwFrameCounter.Shared.TryGetAfmfFps() : null;
+                if (now - _fgLoggedAt > 60_000)
+                {
+                    _fgLoggedAt = now;
+                    DebugLog.Write($"[FG] AMD: jogo {frames?.Fps.ToString("0") ?? "--"} FPS, quadros gerados pelo AFMF (eventos do driver) = {(afmf is { } g ? g.ToString("0") + "/s" : "sem eventos")}, FPS do driver = {AmdGraphics.CurrentDriverFps()?.ToString() ?? "--"}.");
+                }
+                if (afmf is { } generated && frames is { } f)
+                    return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, f.Fps, f.Fps + generated, outputMeasured: true);
                 output = AmdGraphics.CurrentDriverFps();
+            }
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
 
-        return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, frames?.Fps, output);
+        return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, frames?.Fps, output,
+            outputMeasured: source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && output is not null);
     }
 
     private void RefreshLosslessPid(long now)

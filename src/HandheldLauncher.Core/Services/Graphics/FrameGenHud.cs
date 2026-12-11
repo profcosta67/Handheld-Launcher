@@ -18,7 +18,12 @@ public static class FrameGenHud
 
     public sealed record Line(string Text, bool Warning);
 
-    public static Line? Describe(FrameGenSource source, double? baseFps, double? outputFps)
+    public static Line? Describe(FrameGenSource source, double? baseFps, double? outputFps) =>
+        Describe(source, baseFps, outputFps, outputMeasured: source == FrameGenSource.Lossless && outputFps is not null);
+
+    /// <param name="outputMeasured">A saída foi contada de verdade (Lossless pelo ETW; AMD pelos quadros
+    /// que o driver marca como gerados). Só assim "sem gerar" vira aviso.</param>
+    public static Line? Describe(FrameGenSource source, double? baseFps, double? outputFps, bool outputMeasured)
     {
         if (source == FrameGenSource.Off) return null;
         var name = source == FrameGenSource.Amd ? "AMD" : "LS";
@@ -28,10 +33,8 @@ public static class FrameGenHud
         if (outputFps is { } o && o >= b * GeneratingRatio)
             return new Line($"{name} {bs}→{Math.Round(o).ToString("0", System.Globalization.CultureInfo.InvariantCulture)}", false);
 
-        if (source == FrameGenSource.Lossless)
-            return outputFps is null
-                ? new Line($"{name} ON {bs}→?", false)
-                : new Line($"{name} sem gerar ({bs})", true);
+        if (outputMeasured) return new Line($"{name} sem gerar ({bs})", true);
+        if (source == FrameGenSource.Lossless) return new Line($"{name} ON {bs}→?", false);
 
         return new Line($"{name} {bs}→~{Math.Round(b * 2).ToString("0", System.Globalization.CultureInfo.InvariantCulture)}", false);
     }

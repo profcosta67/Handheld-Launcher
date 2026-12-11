@@ -121,4 +121,13 @@ public class FrameGenHudTests
         Assert.Equal("AMD 30→~60", FrameGenHud.Describe(FrameGenSource.Amd, 30, null)!.Text);
         Assert.Equal("AMD ON", FrameGenHud.Describe(FrameGenSource.Amd, null, null)!.Text);
     }
+
+    [Fact]
+    public void AmdMeasuredByDriverEvents()
+    {
+        Assert.Equal("AMD 25→50", FrameGenHud.Describe(FrameGenSource.Amd, 25, 50, outputMeasured: true)!.Text);
+        var none = FrameGenHud.Describe(FrameGenSource.Amd, 25, 25, outputMeasured: true)!;
+        Assert.True(none.Warning);
+        Assert.Contains("sem gerar", none.Text);
+    }
 }
