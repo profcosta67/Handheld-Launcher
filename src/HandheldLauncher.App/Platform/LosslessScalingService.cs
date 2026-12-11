@@ -90,6 +90,11 @@ public static class LosslessScalingService
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
 
     private const int SW_MINIMIZE = 6;
+    private const int SW_HIDE = 0;
+    /// <summary>0.30: janelas do Lossless escondidas nesta sessão (para devolver se ele continuar aberto).</summary>
+    private static readonly HashSet<IntPtr> HiddenWindows = new();
+    /// <summary>0.30: o launcher abriu o Lossless nesta sessão — fecha quando o jogo fecha.</summary>
+    private static int _startedByLauncher;
     private const int SW_SHOWMINNOACTIVE = 7;
 
     [DllImport("user32.dll")]
@@ -195,15 +200,19 @@ public static class LosslessScalingService
             GetWindowText(hWnd, title, title.Capacity);
             if (!string.Equals(title.ToString(), LosslessMainWindowTitle, StringComparison.Ordinal)) return true;
             sawAny = true;
-            // v0.16.3: janela minimizada continua "visível" pro Windows — sem
-            // pular as minimizadas, o vigia minimizava a mesma janela a cada 100 ms.
-            if (!IsIconic(hWnd)) targets.Add(hWnd);
+            // 0.30: a janela é ESCONDIDA (some da tela e da barra de tarefas), não só
+            // minimizada — pedido do usuário ("essa janela dele aberta toda vez na tela").
+            // Janela escondida deixa de ser "visível", então o vigia não repete à toa.
+            targets.Add(hWnd);
             return true;
         }, IntPtr.Zero);
 
         found = sawAny;
         foreach (var hwnd in targets)
-            ShowWindow(hwnd, noActivate ? SW_SHOWMINNOACTIVE : SW_MINIMIZE);
+        {
+            ShowWindow(hwnd, SW_HIDE);
+            lock (HiddenWindows) HiddenWindows.Add(hwnd);
+        }
         return targets.Count;
     }
 
@@ -273,9 +282,46 @@ public static class LosslessScalingService
         finally
         {
             if (reminimized > 3)
-                DebugLog.Write($"[PATINHO] Janela do Lossless minimizada de novo {reminimized}x nesta sessão.");
+                DebugLog.Write($"[PATINHO] Janela do Lossless escondida de novo {reminimized}x nesta sessão.");
+            EndSession();
             Interlocked.Exchange(ref _guardRunning, 0);
         }
+    }
+
+    /// <summary>
+    /// 0.30 — Fim da sessão de jogo: se foi o launcher que abriu o Lossless, fecha o programa
+    /// (ele não fica rodando à toa nem aparece depois); se já estava aberto antes, só devolve a
+    /// janela escondida, minimizada.
+    /// </summary>
+    private static void EndSession()
+    {
+        try
+        {
+            if (Interlocked.Exchange(ref _startedByLauncher, 0) == 1)
+            {
+                foreach (var p in Process.GetProcessesByName("LosslessScaling"))
+                {
+                    using (p)
+                    {
+                        try
+                        {
+                            p.Kill();
+                            p.WaitForExit(3000);
+                        }
+                        catch (Exception ex) { DebugLog.Swallowed(ex); }
+                    }
+                }
+                lock (HiddenWindows) HiddenWindows.Clear();
+                DebugLog.Write("[PATINHO] Jogo fechou: Lossless (aberto pelo launcher) encerrado.");
+                return;
+            }
+            IntPtr[] hidden;
+            lock (HiddenWindows) { hidden = HiddenWindows.ToArray(); HiddenWindows.Clear(); }
+            foreach (var hwnd in hidden)
+                if (IsWindow(hwnd)) ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+            if (hidden.Length > 0) DebugLog.Write("[PATINHO] Jogo fechou: janela do Lossless devolvida (minimizada).");
+        }
+        catch (Exception ex) { DebugLog.Write($"[PATINHO] Fim da sessão do Lossless: {ex.Message}"); }
     }
 
     private static bool IsLosslessMainWindow(IntPtr hWnd)
@@ -366,6 +412,7 @@ public static class LosslessScalingService
                 WindowStyle = ProcessWindowStyle.Minimized
             });
             DebugLog.Write($"[PATINHO] Lossless iniciado automaticamente: {exe}");
+            Interlocked.Exchange(ref _startedByLauncher, 1);
 
             process?.Dispose();
             // O vigia procura pelo nome do processo, então funciona mesmo se o

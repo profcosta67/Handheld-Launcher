@@ -125,6 +125,9 @@ public class AppSettings
     /// sem o usuário perceber.
     /// </summary>
     public bool AlertChargerDuringGame { get; set; } = true;
+
+    /// <summary>0.30: tira o Lossless Scaling da inicialização do Windows (o launcher o abre só quando escolhido).</summary>
+    public bool BlockLosslessAutostart { get; set; } = true;
     public bool SoundEffects { get; set; } = true;
     public int SoundTheme { get; set; } = 0;
     public int SoundVolume { get; set; } = 50;

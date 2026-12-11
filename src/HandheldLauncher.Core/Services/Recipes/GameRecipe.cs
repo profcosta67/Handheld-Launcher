@@ -43,6 +43,15 @@ public sealed class GameRecipe
     /// <summary>Preset do HUD ("Desligado", "Mínimo", "Completo"...).</summary>
     public string? HudPreset { get; set; }
 
+    /// <summary>0.30: geração de quadros — "amd" (AFMF do driver) ou "desligada". Lossless não entra na receita.</summary>
+    public string? FrameGen { get; set; }
+
+    /// <summary>0.30: recursos do driver AMD (null = não mexer).</summary>
+    public bool? AmdAntiLag { get; set; }
+    public bool? AmdSharpening { get; set; }
+    public bool? AmdSuperResolution { get; set; }
+    public bool? AmdChill { get; set; }
+
     /// <summary>
     /// Tela em que a receita foi salva (maior modo da tela, ex. "1920x1200"). Em outra tela
     /// (dock com monitor) a resolução e o Hz da receita não são aplicados. Ver <see cref="RecipeDisplay"/>.
@@ -70,6 +79,13 @@ public sealed class GameRecipe
         if (!string.IsNullOrWhiteSpace(ColorMode)) list.Add((RecipeKnobs.Color, ColorMode!));
         if (!string.IsNullOrWhiteSpace(PowerPlan)) list.Add((RecipeKnobs.PowerPlan, PowerPlan!));
         if (!string.IsNullOrWhiteSpace(HudPreset)) list.Add((RecipeKnobs.Hud, HudPreset!));
+        // 0.30: primeiro desliga o que conflita (RSR antes da nitidez etc. não importa: a receita
+        // foi salva de um estado já coerente), geração de quadros por último.
+        if (AmdAntiLag is { } al) list.Add((RecipeKnobs.AmdAntiLag, al ? "on" : "off"));
+        if (AmdSuperResolution is { } rsr) list.Add((RecipeKnobs.AmdSuperResolution, rsr ? "on" : "off"));
+        if (AmdSharpening is { } sh) list.Add((RecipeKnobs.AmdSharpening, sh ? "on" : "off"));
+        if (AmdChill is { } ch) list.Add((RecipeKnobs.AmdChill, ch ? "on" : "off"));
+        if (!string.IsNullOrWhiteSpace(FrameGen)) list.Add((RecipeKnobs.FrameGen, FrameGen!));
         return list;
     }
 
@@ -89,6 +105,20 @@ public static class RecipeKnobs
     public const string Hud = "hud";
     public const string Color = "cor";
     public const string PowerPlan = "plano-energia";
+    public const string FrameGen = "geracao-quadros";
+    public const string AmdAntiLag = "amd-antilag";
+    public const string AmdSharpening = "amd-nitidez";
+    public const string AmdSuperResolution = "amd-rsr";
+    public const string AmdChill = "amd-chill";
+
+    /// <summary>0.30: valores dos botões liga/desliga e da geração de quadros em português.</summary>
+    public static string ValueText(string? value) => value?.ToLowerInvariant() switch
+    {
+        "on" => "ligado",
+        "off" => "desligado",
+        "amd" => "AMD",
+        _ => value ?? "",
+    };
 
     public static string Label(string knob) => knob switch
     {
@@ -102,6 +132,11 @@ public static class RecipeKnobs
         Hud => "HUD",
         Color => "Cor",
         PowerPlan => "Plano de energia",
+        FrameGen => "Geração de quadros",
+        AmdAntiLag => "Anti-Lag",
+        AmdSharpening => "Nitidez",
+        AmdSuperResolution => "Radeon Super Resolution",
+        AmdChill => "Radeon Chill",
         _ => knob,
     };
 }

@@ -25,6 +25,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _colorButtons = new();
     private readonly List<Button> _losslessButtons = new();
     private readonly List<Button> _captureButtons = new();
+    private readonly List<Button> _amdButtons = new();
     private readonly List<Button> _hudButtons = new();
     private readonly List<Button> _powerPlanButtons = new();
 
@@ -169,8 +170,10 @@ public partial class QsPanel : UserControl
         _cards.Add(TdpCard);
         _cards.Add(HudCard);
         _cards.Add(LosslessCard);
+        _cards.Add(AmdCard);
         _cards.Add(CaptureCard);
-        _losslessButtons.AddRange(new[] { BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
+        _losslessButtons.AddRange(new[] { BtnFgOff, BtnFgAmd, BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
+        _amdButtons.AddRange(new[] { BtnAntiLag, BtnSharpen, BtnRsr, BtnChill });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
@@ -184,6 +187,12 @@ public partial class QsPanel : UserControl
     public event EventHandler? SettingsRequested;
     public event EventHandler<int>? BrightnessChanged;
     public event EventHandler<bool>? LosslessToggled;
+    /// <summary>0.30: escolha da geração de quadros (desligada / AMD / Lossless).</summary>
+    public event EventHandler<HandheldLauncher.Core.Services.Graphics.FrameGenSource>? FrameGenRequested;
+    /// <summary>0.30: liga/desliga um recurso do driver AMD ("antilag", "sharpen", "rsr", "chill").</summary>
+    public event EventHandler<string>? AmdFeatureRequested;
+    /// <summary>0.30: o limite de FPS do TDP inteligente mudou (o OverlayWindow desliga o Chill).</summary>
+    public event EventHandler<bool>? SmartFpsLimitChanged;
     public event EventHandler<string>? PowerPlanRequested;
 
     // Ponte com o painel antigo: cada evento leva o **Button de origem**, com o
@@ -504,6 +513,7 @@ public partial class QsPanel : UserControl
                 : "Limite desligado: o jogo roda solto, acima da meta se der.";
             HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Limite de FPS na meta {(_limitFps ? "ligado" : "desligado")}.");
             RefreshSmartFpsVisuals();
+            SmartFpsLimitChanged?.Invoke(this, _limitFps);   // 0.30: um limitador de FPS só (Chill)
         }
         catch (Exception ex)
         {
@@ -639,8 +649,42 @@ public partial class QsPanel : UserControl
     public void SetLossless(bool on)
     {
         _losslessOn = on;
-        BtnLosslessToggle.Content = on ? "🦆  Desligar" : "🦆  Ligar";
         BtnLosslessToggle.Classes.Set("active", on);
+        if (on) { BtnFgOff.Classes.Set("active", false); BtnFgAmd.Classes.Set("active", false); }
+    }
+
+    /// <summary>0.30: mostra o estado real da geração de quadros e dos recursos AMD.</summary>
+    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status)
+    {
+        var fg = state.FrameGen;
+        _losslessOn = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
+        BtnFgOff.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off);
+        BtnFgAmd.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd);
+        BtnLosslessToggle.Classes.Set("active", _losslessOn);
+        BtnFgAmd.IsEnabled = afmfAvailable;
+        foreach (var b in _amdButtons) b.IsEnabled = amdAvailable;
+        BtnAntiLag.Classes.Set("active", state.AntiLag);
+        BtnSharpen.Classes.Set("active", state.Sharpening);
+        BtnRsr.Classes.Set("active", state.Rsr);
+        BtnChill.Classes.Set("active", state.Chill);
+        TxtGraphicsStatus.Text = status;
+    }
+
+    private void OnFrameGenClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag, IsEnabled: true }) return;
+        var source = tag switch
+        {
+            "amd" => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd,
+            "lossless" => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless,
+            _ => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off,
+        };
+        FrameGenRequested?.Invoke(this, source);
+    }
+
+    private void OnAmdFeatureClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag, IsEnabled: true }) AmdFeatureRequested?.Invoke(this, tag);
     }
 
     // ----------------------------------------------------------------- grelha
@@ -987,12 +1031,6 @@ public partial class QsPanel : UserControl
     // Configurações ao MainViewModel (mesma rota do menu global).
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
-    private void OnLosslessToggleClick(object? sender, RoutedEventArgs e)
-    {
-        var turnOn = !_losslessOn;
-        SetLossless(turnOn);
-        LosslessToggled?.Invoke(this, turnOn);
-    }
 
     private void OnLosslessMultiplierClick(object? sender, RoutedEventArgs e)
     {
@@ -1105,10 +1143,11 @@ public partial class QsPanel : UserControl
         4 => _smartOn ? _smartNavigationButtons : _tdpButtons,
         5 => _hudButtons,
         6 => _losslessButtons,
-        7 => _captureButtons,
-        8 => _powerPlanButtons,
-        9 => _recipeButtons,
-        _ => null, // 0 = Brilho (slider), 10 = Fechar
+        7 => _amdButtons,
+        8 => _captureButtons,
+        9 => _powerPlanButtons,
+        10 => _recipeButtons,
+        _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
     private void Activate(int group, int index)
@@ -1148,19 +1187,22 @@ public partial class QsPanel : UserControl
                     HudPresetRequested?.Invoke(this, index);
                 break;
             case 6:
-                if (index == 0) OnLosslessToggleClick(BtnLosslessToggle, new RoutedEventArgs());
-                else if (index >= 1 && index < _losslessButtons.Count)
+                if (index >= 0 && index <= 2) OnFrameGenClick(_losslessButtons[index], new RoutedEventArgs());
+                else if (index >= 3 && index < _losslessButtons.Count)
                     OnLosslessMultiplierClick(_losslessButtons[index], new RoutedEventArgs());
                 break;
             case 7:
+                if (index >= 0 && index < _amdButtons.Count) OnAmdFeatureClick(_amdButtons[index], new RoutedEventArgs());
+                break;
+            case 8:
                 if (index == 0) PrintRequested?.Invoke(this, EventArgs.Empty);
                 else RecordRequested?.Invoke(this, EventArgs.Empty);
                 break;
-            case 8:
+            case 9:
                 if (index >= 0 && index < _powerPlanButtons.Count)
                     PowerPlanRequested?.Invoke(this, _powerPlanButtons[index].Tag?.ToString() ?? string.Empty);
                 break;
-            case 9:
+            case 10:
                 RequestSaveRecipe();
                 break;
         }
@@ -1174,7 +1216,7 @@ public partial class QsPanel : UserControl
         BtnCloseMenu.Classes.Set("active", !_subOpen && _focusGroup == _cards.Count);
 
         // cursor (foco de navegação) dentro de um grupo
-        for (var group = 0; group <= 8; group++)
+        for (var group = 0; group <= _cards.Count; group++)
         {
             var items = ItemsFor(group);
             if (items is null) continue;

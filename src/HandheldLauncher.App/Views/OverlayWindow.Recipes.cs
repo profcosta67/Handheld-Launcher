@@ -46,6 +46,21 @@ public partial class OverlayWindow
             new Knob(RecipeKnobs.RefreshHz, () => ReadDisplay().Hz, WriteRecipeHz),
         };
         if (OperatingSystem.IsWindows())
+        {
+            // 0.30: recursos do driver AMD e geração de quadros (só se o driver responde).
+            list.Add(new Knob(RecipeKnobs.FrameGen, ReadRecipeFrameGen, WriteRecipeFrameGen));
+            list.Add(new Knob(RecipeKnobs.AmdAntiLag, () => ReadRecipeAmdFlag(AmdGraphics.Feature.AntiLag), v => WriteRecipeAmdFlag(AmdGraphics.Feature.AntiLag, v)));
+            list.Add(new Knob(RecipeKnobs.AmdSharpening, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Sharpening), v => WriteRecipeAmdFlag(AmdGraphics.Feature.Sharpening, v)));
+            list.Add(new Knob(RecipeKnobs.AmdSuperResolution, () => ReadRecipeAmdFlag(AmdGraphics.Feature.SuperResolution), v => WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v)));
+            list.Add(new Knob(RecipeKnobs.AmdChill, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Chill), v =>
+            {
+                // Um limitador de FPS só: com o limite do TDP inteligente ligado, o Chill fica desligado.
+                if (string.Equals(v, "on", StringComparison.OrdinalIgnoreCase))
+                    try { if (AppSettingsStore.Load().SmartTdpLimitFps) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS do TDP inteligente está ligado."); return false; } } catch { }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.Chill, v);
+            }));
+        }
+        if (OperatingSystem.IsWindows())
             list.Add(new Knob(RecipeKnobs.PowerPlan,
                 () => PowerPlanService.GetAvailablePlans().FirstOrDefault(p => p.IsActive)?.Name,
                 v =>
@@ -207,6 +222,9 @@ public partial class OverlayWindow
         }
     }
 
+    private static bool? ReadAmdBool(AmdGraphics.Feature feature) =>
+        OperatingSystem.IsWindows() && AmdGraphics.Available ? AmdGraphics.IsEnabled(feature) : null;
+
     /// <summary>"Salvar como receita": o estado de agora vira a receita do jogo (notas são mantidas).</summary>
     public GameRecipe? SaveCurrentAsRecipe(string gameId, string title)
     {
@@ -234,6 +252,12 @@ public partial class OverlayWindow
             PowerPlan = plan,
             HudPreset = PerformanceHud.PresetNames[Math.Clamp(_currentHudIndex, 0, PerformanceHud.PresetNames.Length - 1)],
             DisplayKey = DisplayIdentity.CurrentKey(),
+            // 0.30: geração de quadros e recursos AMD como estão agora (Lossless não entra).
+            FrameGen = OperatingSystem.IsWindows() ? ReadRecipeFrameGen() : null,
+            AmdAntiLag = ReadAmdBool(AmdGraphics.Feature.AntiLag),
+            AmdSharpening = ReadAmdBool(AmdGraphics.Feature.Sharpening),
+            AmdSuperResolution = ReadAmdBool(AmdGraphics.Feature.SuperResolution),
+            AmdChill = ReadAmdBool(AmdGraphics.Feature.Chill),
             Notes = existing?.Notes ?? "",
         };
         if (!GameRecipeStore.Shared.Save(recipe))

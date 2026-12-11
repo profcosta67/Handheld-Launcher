@@ -209,17 +209,36 @@
             </StackPanel>
           </Border>
 
-          <!-- LOSSLESS SCALING: toggle em cima, multiplicadores em baixo -->
+          <!-- 0.30: GERAÇÃO DE QUADROS — uma fonte só (AMD no driver, ou Lossless) -->
           <Border x:Name="LosslessCard" Classes="qsGroup">
             <StackPanel Spacing="0">
-              <TextBlock Text="Lossless Scaling" Classes="qsGroupTitle" />
-              <Button x:Name="BtnLosslessToggle" Content="🦆  Ligar" Classes="pill"
-                      MinWidth="150" HorizontalAlignment="Center" Click="OnLosslessToggleClick" />
+              <TextBlock Text="Geração de quadros" Classes="qsGroupTitle" />
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                <Button x:Name="BtnFgOff" Content="Desligada" Classes="pill" Click="OnFrameGenClick" Tag="off" />
+                <Button x:Name="BtnFgAmd" Content="AMD" Classes="pill" Click="OnFrameGenClick" Tag="amd" />
+                <Button x:Name="BtnLosslessToggle" Content="🦆  Lossless" Classes="pill" Click="OnFrameGenClick" Tag="lossless" />
+              </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,8,0,0">
                 <Button x:Name="BtnLossless2x" Content="2x" Classes="pill" Click="OnLosslessMultiplierClick" Tag="2" />
                 <Button x:Name="BtnLossless3x" Content="3x" Classes="pill" Click="OnLosslessMultiplierClick" Tag="3" />
                 <Button x:Name="BtnLossless4x" Content="4x" Classes="pill" Click="OnLosslessMultiplierClick" Tag="4" />
               </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 0.30: recursos do driver AMD (Adrenalin) -->
+          <Border x:Name="AmdCard" Classes="qsGroup">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Gráficos AMD" Classes="qsGroupTitle" />
+              <WrapPanel HorizontalAlignment="Center">
+                <Button x:Name="BtnAntiLag" Content="Anti-Lag" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="antilag" />
+                <Button x:Name="BtnSharpen" Content="Nitidez" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="sharpen" />
+                <Button x:Name="BtnRsr" Content="RSR" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="rsr" />
+                <Button x:Name="BtnChill" Content="Chill" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="chill" />
+              </WrapPanel>
+              <TextBlock x:Name="TxtGraphicsStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
             </StackPanel>
           </Border>
 

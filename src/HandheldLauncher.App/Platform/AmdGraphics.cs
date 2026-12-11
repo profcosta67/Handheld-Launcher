@@ -1,0 +1,213 @@
+using System.Runtime.InteropServices;
+using HandheldLauncher.App.Diagnostics;
+
+namespace HandheldLauncher.App.Platform;
+
+/// <summary>
+/// 0.30 — Recursos do driver AMD (Adrenalin) pelo ADLX, a API oficial da AMD para programas
+/// (amdadlx64.dll, instalada com o driver; SDK MIT em github.com/GPUOpen-LibrariesAndSDKs/ADLX).
+/// Só as interfaces em C do SDK, chamadas por ponteiro de função — nenhum código da AMD copiado.
+///
+/// Recursos: AMD Fluid Motion Frames (geração de quadros), Anti-Lag, Chill, Image Sharpening,
+/// Radeon Super Resolution. Todos são ajustes GLOBAIS do driver (os mesmos da aba
+/// "Placa gráfica" do Adrenalin).
+///
+/// Tudo em melhor esforço: sem driver AMD, driver antigo ou qualquer erro, <see cref="Available"/>
+/// fica false, os botões aparecem indisponíveis e nada trava. Chamadas serializadas por um lock.
+/// </summary>
+internal static unsafe class AmdGraphics
+{
+    public enum Feature { FluidMotionFrames, AntiLag, Chill, Sharpening, SuperResolution }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryW(string fileName);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
+    private static extern IntPtr GetProcAddress(IntPtr module, string procName);
+
+    // ADLX 2.0.0.125 (ADLXVersion.h do SDK): MAJOR<<48 | MINOR<<32 | RELEASE<<16 | BUILD.
+    private const ulong AdlxVersion = (2UL << 48) | (0UL << 32) | (0UL << 16) | 125UL;
+
+    // Posições nas tabelas de funções (vtables em C do SDK: ISystem.h, I3DSettings*.h, ICollections.h).
+    private const int SystemGetGpus = 1, SystemGet3DSettingsServices = 7;
+    private const int IfaceRelease = 1, IfaceQueryInterface = 2;
+    private const int ListSize = 3, GpuListAt = 11;
+    private const int SvcGetAntiLag = 3, SvcGetChill = 4, SvcGetImageSharpening = 6, SvcGetRsr = 14, Svc1GetAfmf = 17;
+    private const int FeatIsSupported = 3, FeatIsEnabled = 4;
+
+    private static readonly object Gate = new();
+    private static bool _tried;
+    private static IntPtr _system, _services, _services1, _gpu;
+
+    /// <summary>Motivo de não estar disponível (para o log e a tela).</summary>
+    public static string Status { get; private set; } = "não verificado";
+
+    public static bool Available
+    {
+        get { lock (Gate) { EnsureInit(); return _services != IntPtr.Zero; } }
+    }
+
+    /// <summary>Ligado? null = recurso indisponível/desconhecido.</summary>
+    public static bool? IsEnabled(Feature feature)
+    {
+        lock (Gate)
+        {
+            EnsureInit();
+            var obj = Acquire(feature);
+            if (obj == IntPtr.Zero) return null;
+            try
+            {
+                byte supported = 0, enabled = 0;
+                if (!Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) || supported == 0) return null;
+                return Ok(BoolGetter(obj, FeatIsEnabled)(obj, &enabled)) ? enabled != 0 : null;
+            }
+            catch (Exception ex) { DebugLog.Write($"[AMD] Erro lendo {feature}: {ex.Message}"); return null; }
+            finally { Release(obj); }
+        }
+    }
+
+    /// <summary>Liga/desliga e confere lendo de novo. True se o driver ficou como pedido.</summary>
+    public static bool SetEnabled(Feature feature, bool on)
+    {
+        lock (Gate)
+        {
+            EnsureInit();
+            var obj = Acquire(feature);
+            if (obj == IntPtr.Zero) return false;
+            try
+            {
+                byte supported = 0;
+                if (!Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) || supported == 0)
+                {
+                    DebugLog.Write($"[AMD] {feature} não é suportado por este driver/aparelho.");
+                    return false;
+                }
+                var set = (delegate* unmanaged[Stdcall]<IntPtr, byte, int>)VtblSlot(obj, SetEnabledSlot(feature));
+                var r = set(obj, on ? (byte)1 : (byte)0);
+                byte now = 0;
+                var ok = Ok(r) && Ok(BoolGetter(obj, FeatIsEnabled)(obj, &now)) && (now != 0) == on;
+                DebugLog.Write($"[AMD] {feature} → {(on ? "ligado" : "desligado")}: {(ok ? "ok" : $"falhou (código {r}, agora {(now != 0 ? "ligado" : "desligado")})")}");
+                return ok;
+            }
+            catch (Exception ex) { DebugLog.Write($"[AMD] Erro mudando {feature}: {ex.Message}"); return false; }
+            finally { Release(obj); }
+        }
+    }
+
+    // ----------------------------------------------------------------- interno
+
+    private static int SetEnabledSlot(Feature f) => f switch
+    {
+        // IsSupported=3, IsEnabled=4, depois cada interface tem a sua ordem (I3DSettings.h / I3DSettings1.h)
+        Feature.FluidMotionFrames => 5,   // IsSupported, IsEnabled, SetEnabled
+        Feature.AntiLag => 5,             // IsSupported, IsEnabled, SetEnabled
+        Feature.SuperResolution => 5,     // IsSupported, IsEnabled, SetEnabled, GetSharpnessRange...
+        Feature.Sharpening => 7,          // ..., GetSharpnessRange, GetSharpness, SetEnabled, SetSharpness
+        Feature.Chill => 8,               // ..., GetFPSRange, GetMinFPS, GetMaxFPS, SetEnabled, SetMinFPS, SetMaxFPS
+        _ => throw new ArgumentOutOfRangeException(nameof(f)),
+    };
+
+    private static void EnsureInit()
+    {
+        if (_tried) return;
+        _tried = true;
+        if (!OperatingSystem.IsWindows()) { Status = "não é Windows"; return; }
+        try
+        {
+            var module = LoadLibraryW("amdadlx64.dll");
+            if (module == IntPtr.Zero) { Status = "driver AMD sem ADLX (amdadlx64.dll não encontrado)"; Log(); return; }
+
+            var init = GetProcAddress(module, "ADLXInitialize");
+            var initOld = GetProcAddress(module, "ADLXInitializeWithIncompatibleDriver");
+            IntPtr system = IntPtr.Zero;
+            var r = -1;
+            if (init != IntPtr.Zero) r = ((delegate* unmanaged[Cdecl]<ulong, IntPtr*, int>)init)(AdlxVersion, &system);
+            if (!Ok(r) && initOld != IntPtr.Zero)
+                r = ((delegate* unmanaged[Cdecl]<ulong, IntPtr*, int>)initOld)(AdlxVersion, &system);
+            if (!Ok(r) || system == IntPtr.Zero) { Status = $"ADLX não iniciou (código {r})"; Log(); return; }
+            _system = system;
+
+            IntPtr services = IntPtr.Zero;
+            r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(system, SystemGet3DSettingsServices))(system, &services);
+            if (!Ok(r) || services == IntPtr.Zero) { Status = $"serviço 3D do ADLX indisponível (código {r})"; Log(); return; }
+
+            IntPtr list = IntPtr.Zero;
+            r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(system, SystemGetGpus))(system, &list);
+            if (!Ok(r) || list == IntPtr.Zero) { Release(services); Status = $"nenhuma GPU AMD (código {r})"; Log(); return; }
+            try
+            {
+                var size = ((delegate* unmanaged[Stdcall]<IntPtr, uint>)VtblSlot(list, ListSize))(list);
+                if (size == 0) { Release(services); Status = "nenhuma GPU AMD"; Log(); return; }
+                IntPtr gpu = IntPtr.Zero;
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)VtblSlot(list, GpuListAt))(list, 0, &gpu);
+                if (!Ok(r) || gpu == IntPtr.Zero) { Release(services); Status = $"GPU AMD não lida (código {r})"; Log(); return; }
+                _gpu = gpu;
+            }
+            finally { Release(list); }
+
+            // AFMF fica na versão 1 do serviço 3D (driver mais novo).
+            IntPtr services1 = IntPtr.Zero;
+            fixed (char* iid = "IADLX3DSettingsServices1")
+            {
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr*, int>)VtblSlot(services, IfaceQueryInterface))(services, iid, &services1);
+            }
+            _services1 = Ok(r) ? services1 : IntPtr.Zero;
+            _services = services;
+            Status = _services1 != IntPtr.Zero ? "ok" : "ok (driver sem AMD Fluid Motion Frames no ADLX)";
+            Log();
+        }
+        catch (Exception ex)
+        {
+            Status = $"erro ao iniciar o ADLX: {ex.Message}";
+            _services = IntPtr.Zero;
+            Log();
+        }
+    }
+
+    private static void Log() => DebugLog.Write($"[AMD] ADLX: {Status}");
+
+    private static IntPtr Acquire(Feature feature)
+    {
+        if (_services == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr obj = IntPtr.Zero;
+        int r;
+        switch (feature)
+        {
+            case Feature.FluidMotionFrames:
+                if (_services1 == IntPtr.Zero) return IntPtr.Zero;
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(_services1, Svc1GetAfmf))(_services1, &obj);
+                break;
+            case Feature.SuperResolution:
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VtblSlot(_services, SvcGetRsr))(_services, &obj);
+                break;
+            default:
+                var slot = feature switch
+                {
+                    Feature.AntiLag => SvcGetAntiLag,
+                    Feature.Chill => SvcGetChill,
+                    Feature.Sharpening => SvcGetImageSharpening,
+                    _ => -1,
+                };
+                if (slot < 0 || _gpu == IntPtr.Zero) return IntPtr.Zero;
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr*, int>)VtblSlot(_services, slot))(_services, _gpu, &obj);
+                break;
+        }
+        return Ok(r) ? obj : IntPtr.Zero;
+    }
+
+    private static void Release(IntPtr obj)
+    {
+        if (obj == IntPtr.Zero) return;
+        try { ((delegate* unmanaged[Stdcall]<IntPtr, int>)VtblSlot(obj, IfaceRelease))(obj); }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+
+    private static IntPtr VtblSlot(IntPtr obj, int slot) => (*(IntPtr**)obj)[slot];
+
+    /// <summary>Função "(this, adlx_bool*) → ADLX_RESULT" na posição <paramref name="slot"/> (adlx_bool = 1 byte).</summary>
+    private static delegate* unmanaged[Stdcall]<IntPtr, byte*, int> BoolGetter(IntPtr obj, int slot)
+        => (delegate* unmanaged[Stdcall]<IntPtr, byte*, int>)VtblSlot(obj, slot);
+
+    // ADLX_SUCCEEDED: OK(0), ALREADY_ENABLED(1), ALREADY_INITIALIZED(2).
+    private static bool Ok(int r) => r is 0 or 1 or 2;
+}

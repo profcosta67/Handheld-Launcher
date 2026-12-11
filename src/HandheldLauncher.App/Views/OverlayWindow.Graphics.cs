@@ -1,0 +1,217 @@
+using HandheldLauncher.App.Diagnostics;
+using HandheldLauncher.App.Platform;
+using HandheldLauncher.Core.Services;
+using HandheldLauncher.Core.Services.Graphics;
+
+namespace HandheldLauncher.App.Views;
+
+/// <summary>
+/// 0.30 — Geração de quadros (AMD no driver ou Lossless) e recursos do driver AMD no Quick
+/// Settings, sempre passando pelo <see cref="GraphicsPolicy"/> para nunca ligar duas coisas que
+/// brigam. O estado mostrado é lido do driver a cada abertura do QS (não de memória).
+/// As chamadas ao driver rodam fora da thread da interface.
+/// </summary>
+public partial class OverlayWindow
+{
+    private GraphicsState _gfx = new();
+    private bool _amdAvailable;
+    private bool _afmfAvailable;
+    private bool _gfxWired;
+    private bool _gfxBusy;
+
+    private void WireGraphics()
+    {
+        if (_gfxWired || NewQsPanel is null) return;
+        _gfxWired = true;
+        NewQsPanel.FrameGenRequested += (_, source) => _ = RequestFrameGenAsync(source);
+        NewQsPanel.AmdFeatureRequested += (_, tag) => _ = RequestAmdFeatureAsync(tag);
+        NewQsPanel.SmartFpsLimitChanged += (_, on) => _ = OnSmartFpsLimitChangedAsync(on);
+    }
+
+    /// <summary>Lê o estado real (driver AMD, Lossless, limite do TDP, configuração do jogo) e mostra no QS.</summary>
+    private async Task RefreshGraphicsAsync(string status = "")
+    {
+        WireGraphics();
+        var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
+        var (available, afmf, antiLag, sharpen, rsr, chill, gameFg) = await Task.Run(() =>
+        {
+            var ok = AmdGraphics.Available;
+            bool? a = ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) : null;
+            return (ok, a,
+                ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.AntiLag) : null,
+                ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) : null,
+                ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) : null,
+                ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Chill) : null,
+                GameFrameGenDetector.Scan(gameDir));
+        });
+
+        bool limit;
+        try { limit = AppSettingsStore.Load().SmartTdpLimitFps; } catch { limit = false; }
+
+        _amdAvailable = available;
+        _afmfAvailable = afmf is not null;
+        _gfx = new GraphicsState
+        {
+            FrameGen = _lsfgIsActive ? FrameGenSource.Lossless : afmf == true ? FrameGenSource.Amd : FrameGenSource.Off,
+            AntiLag = antiLag == true,
+            Sharpening = sharpen == true,
+            Rsr = rsr == true,
+            Chill = chill == true,
+            SmartFpsLimit = limit,
+            GameFrameGen = gameFg,
+        };
+
+        if (status.Length == 0)
+        {
+            if (!available) status = $"Recursos AMD indisponíveis: {AmdGraphics.Status}.";
+            else if (gameFg == true) status = "O jogo está com a geração de quadros dele ligada.";
+        }
+        NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status);
+    }
+
+    private async Task RequestFrameGenAsync(FrameGenSource source)
+    {
+        if (_gfxBusy) return;
+        _gfxBusy = true;
+        try
+        {
+            await RefreshGraphicsAsync();   // decide sobre o estado real
+            if (_gfx.FrameGen == source) return;
+            var decision = GraphicsPolicy.Request(_gfx, GraphicsFeature.FrameGen, source != FrameGenSource.Off, source);
+            var notes = new List<string>(decision.Notes);
+            if (decision.Allowed) notes.AddRange(await ApplyGraphicsAsync(_gfx, decision.State));
+            DebugLog.Write($"[GRAFICOS] Geração de quadros → {source}: {(decision.Allowed ? "ok" : "recusado")}{(notes.Count > 0 ? " · " + string.Join(" ", notes) : "")}");
+            await RefreshGraphicsAsync(string.Join(" ", notes));
+        }
+        finally { _gfxBusy = false; }
+    }
+
+    private async Task RequestAmdFeatureAsync(string tag)
+    {
+        if (_gfxBusy) return;
+        var feature = tag switch
+        {
+            "antilag" => GraphicsFeature.AntiLag,
+            "sharpen" => GraphicsFeature.Sharpening,
+            "rsr" => GraphicsFeature.Rsr,
+            "chill" => GraphicsFeature.Chill,
+            _ => (GraphicsFeature?)null,
+        };
+        if (feature is null) return;
+        _gfxBusy = true;
+        try
+        {
+            await RefreshGraphicsAsync();
+            var on = !(feature switch
+            {
+                GraphicsFeature.AntiLag => _gfx.AntiLag,
+                GraphicsFeature.Sharpening => _gfx.Sharpening,
+                GraphicsFeature.Rsr => _gfx.Rsr,
+                _ => _gfx.Chill,
+            });
+            var decision = GraphicsPolicy.Request(_gfx, feature.Value, on);
+            var notes = new List<string>(decision.Notes);
+            if (decision.Allowed) notes.AddRange(await ApplyGraphicsAsync(_gfx, decision.State));
+            DebugLog.Write($"[GRAFICOS] {feature} → {(on ? "ligar" : "desligar")}: {(decision.Allowed ? "ok" : "recusado")}{(notes.Count > 0 ? " · " + string.Join(" ", notes) : "")}");
+            await RefreshGraphicsAsync(string.Join(" ", notes));
+        }
+        finally { _gfxBusy = false; }
+    }
+
+    /// <summary>O limite de FPS do TDP inteligente foi ligado no QS: um limitador só (desliga o Chill).</summary>
+    private async Task OnSmartFpsLimitChangedAsync(bool on)
+    {
+        if (!on) return;
+        await RefreshGraphicsAsync();
+        if (!_gfx.Chill) return;
+        var ok = await Task.Run(() => AmdGraphics.SetEnabled(AmdGraphics.Feature.Chill, false));
+        await RefreshGraphicsAsync(ok ? "Radeon Chill desligado: um limitador de FPS só." : "Não consegui desligar o Radeon Chill.");
+    }
+
+    /// <summary>Leva o driver/Lossless de <paramref name="from"/> para <paramref name="to"/>. Devolve avisos de falha.</summary>
+    private async Task<List<string>> ApplyGraphicsAsync(GraphicsState from, GraphicsState to)
+    {
+        var failures = new List<string>();
+
+        // Desligar primeiro (nunca há dois ligados ao mesmo tempo, nem por um instante).
+        if (from.FrameGen == FrameGenSource.Lossless && to.FrameGen != FrameGenSource.Lossless && _lsfgIsActive)
+            await SetLosslessAsync(false, failures);
+        if (from.FrameGen == FrameGenSource.Amd && to.FrameGen != FrameGenSource.Amd)
+            await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, false, "AMD Fluid Motion Frames", failures);
+        if (from.Rsr && !to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, false, "Radeon Super Resolution", failures);
+        if (from.Sharpening && !to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, false, "Nitidez", failures);
+        if (from.Chill && !to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, false, "Radeon Chill", failures);
+        if (from.AntiLag && !to.AntiLag) await SetAmdAsync(AmdGraphics.Feature.AntiLag, false, "Anti-Lag", failures);
+        if (from.SmartFpsLimit && !to.SmartFpsLimit) SetSmartFpsLimit(false);
+
+        // Depois ligar.
+        if (!from.AntiLag && to.AntiLag) await SetAmdAsync(AmdGraphics.Feature.AntiLag, true, "Anti-Lag", failures);
+        if (!from.Chill && to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, true, "Radeon Chill", failures);
+        if (!from.Sharpening && to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, true, "Nitidez", failures);
+        if (!from.Rsr && to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, true, "Radeon Super Resolution", failures);
+        if (from.FrameGen != FrameGenSource.Amd && to.FrameGen == FrameGenSource.Amd)
+            await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, true, "AMD Fluid Motion Frames", failures);
+        if (from.FrameGen != FrameGenSource.Lossless && to.FrameGen == FrameGenSource.Lossless && !_lsfgIsActive)
+            await SetLosslessAsync(true, failures);
+        if (!from.SmartFpsLimit && to.SmartFpsLimit) SetSmartFpsLimit(true);
+        return failures;
+    }
+
+    private static async Task SetAmdAsync(AmdGraphics.Feature feature, bool on, string name, List<string> failures)
+    {
+        if (!await Task.Run(() => AmdGraphics.SetEnabled(feature, on)))
+            failures.Add($"Não consegui {(on ? "ligar" : "desligar")}: {name}.");
+    }
+
+    private async Task SetLosslessAsync(bool on, List<string> failures)
+    {
+        if (_lsfgIsActive == on) return;
+        await OnLsfgToggleClickCore(this, new Avalonia.Interactivity.RoutedEventArgs());
+        if (_lsfgIsActive != on) failures.Add($"Não consegui {(on ? "ligar" : "desligar")} o Lossless.");
+    }
+
+    private void SetSmartFpsLimit(bool on)
+    {
+        try
+        {
+            var settings = AppSettingsStore.Load();
+            if (settings.SmartTdpLimitFps == on) return;
+            settings.SmartTdpLimitFps = on;
+            AppSettingsStore.Save(settings);
+            NewQsPanel?.RefreshSmartTdp();
+        }
+        catch (Exception ex) { DebugLog.Write($"[GRAFICOS] Não consegui mudar o limite de FPS do TDP: {ex.Message}"); }
+    }
+
+    // ----------------------------------------------------------------- receitas
+
+    /// <summary>Valor da geração de quadros para a receita: "desligada" ou "amd" (Lossless não entra: precisa da janela do jogo).</summary>
+    private string? ReadRecipeFrameGen()
+    {
+        if (_lsfgIsActive) return null;
+        var afmf = AmdGraphics.Available ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) : null;
+        return afmf is null ? null : afmf.Value ? "amd" : "desligada";
+    }
+
+    private bool WriteRecipeFrameGen(string value)
+    {
+        var on = string.Equals(value, "amd", StringComparison.OrdinalIgnoreCase);
+        if (on)
+        {
+            var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
+            if (GameFrameGenDetector.Scan(gameDir) == true)
+            {
+                DebugLog.Write("[RECEITA] Geração de quadros da AMD não ligada: o jogo está com a dele ligada.");
+                return false;
+            }
+            if (_lsfgIsActive) return false;   // nunca duas
+        }
+        return AmdGraphics.SetEnabled(AmdGraphics.Feature.FluidMotionFrames, on);
+    }
+
+    private static string? ReadRecipeAmdFlag(AmdGraphics.Feature feature) =>
+        AmdGraphics.Available && AmdGraphics.IsEnabled(feature) is { } on ? (on ? "on" : "off") : null;
+
+    private static bool WriteRecipeAmdFlag(AmdGraphics.Feature feature, string value) =>
+        AmdGraphics.SetEnabled(feature, string.Equals(value, "on", StringComparison.OrdinalIgnoreCase));
+}

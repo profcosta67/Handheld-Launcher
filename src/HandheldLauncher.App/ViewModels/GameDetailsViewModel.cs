@@ -136,6 +136,12 @@ public sealed class GameDetailsViewModel : ViewModelBase
         HandheldLauncher.Core.Services.Recipes.RecipeKnobs.Tdp when value.Equals("Auto", StringComparison.OrdinalIgnoreCase) => "Inteligente (Auto)",
         HandheldLauncher.Core.Services.Recipes.RecipeKnobs.SmartTarget => value + " FPS",
         HandheldLauncher.Core.Services.Recipes.RecipeKnobs.RefreshHz => value + " Hz",
+        HandheldLauncher.Core.Services.Recipes.RecipeKnobs.FrameGen or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.AmdAntiLag
+            or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.AmdSharpening or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.AmdSuperResolution
+            or HandheldLauncher.Core.Services.Recipes.RecipeKnobs.AmdChill => HandheldLauncher.Core.Services.Recipes.RecipeKnobs.ValueText(value) switch
+            {
+                "ligado" => "Ligado", "desligado" => "Desligado", "desligada" => "Desligada", var t => t,
+            },
         _ => value,
     };
 

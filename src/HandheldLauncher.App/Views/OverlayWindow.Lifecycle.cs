@@ -482,6 +482,7 @@ public partial class OverlayWindow
         NewQsPanel.PrintRequested += (_, _) => OnScreenshotClick(this, new RoutedEventArgs());
         NewQsPanel.RecordRequested += (_, _) => OnRecordClick(this, new RoutedEventArgs());
         NewQsPanel.LosslessToggled += (_, _) => OnLsfgToggleClick(this, new RoutedEventArgs());
+        WireGraphics();   // 0.30
         NewQsPanel.PowerPlanRequested += (_, guid) =>
         {
             if (PowerPlanService.SetActivePlan(guid))
@@ -573,6 +574,7 @@ public partial class OverlayWindow
         // não estava elevado — mesmo com o PawnIO a aplicar TDP sem admin. Agora
         // só aparece quando uma tentativa real falhar (ver ApplyTdpWattsFromQs).
         NewQsPanel.HideElevationWarning();
+        _ = RefreshGraphicsAsync();   // 0.30: geração de quadros e recursos AMD, lidos do driver
     }
 
     /// <summary>

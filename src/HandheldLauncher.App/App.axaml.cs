@@ -109,6 +109,10 @@ public partial class App : Application
 
             var updateService = new UpdateService(appSettings.BetaChannelOptIn);
 
+            // 0.30: o Lossless só abre quando escolhido no Quick Settings — fora da inicialização do Windows.
+            if (OperatingSystem.IsWindows() && appSettings.BlockLosslessAutostart)
+                _ = System.Threading.Tasks.Task.Run(LosslessAutostart.DisableAll);
+
             // =====================================================================
             // v0.23.2: HidHide  |  v0.24: tolerante a correr sem administrador
             // =====================================================================
