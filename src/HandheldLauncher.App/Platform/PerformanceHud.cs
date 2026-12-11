@@ -213,7 +213,9 @@ public sealed class PerformanceHud : IDisposable
             }
         }
         // ETW: no Lossless conta os quadros dele; na AMD conta os quadros que o driver marca como gerados.
-        var wantEtw = source != HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off && !_stop;
+        // (AMD: só com jogo aberto — o AFMF fica ligado no driver mesmo fora dos jogos.)
+        var wantEtw = !_stop && (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless
+            || (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd && GameSessionInfo.DetectedGamePid > 0));
         if (wantEtw != _fgEtwHeld)
         {
             // Se não ligou (ex.: sem administrador), tenta de novo só a cada 30 s.

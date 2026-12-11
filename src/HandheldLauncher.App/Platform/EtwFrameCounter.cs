@@ -34,6 +34,8 @@ internal sealed class EtwFrameCounter : IDisposable
     // FlipFrameType = id 2; nível 4, palavra-chave 1.
     private static readonly Guid PresentMonProvider = new("ECAA4712-4644-442F-B94C-A32F6CF8A499");
     private const byte FrameTypeAmdAfmf = 100;
+    private const byte FrameTypeAmdFsrFg = 101;   // geração de quadros FSR (inclusive a forçada pelo driver)
+    private bool _afmfEverSeen;
     private readonly Queue<long> _afmfPresent = new();
     private readonly Queue<long> _afmfFlip = new();
     private long _presentMonLastSeen;
@@ -100,7 +102,7 @@ internal sealed class EtwFrameCounter : IDisposable
             if (!_running) return;
             _running = false;
             StopSessionUnlocked();
-            lock (_framesGate) { _frames.Clear(); _afmfPresent.Clear(); _afmfFlip.Clear(); _presentMonLastSeen = 0; }
+            lock (_framesGate) { _frames.Clear(); _afmfPresent.Clear(); _afmfFlip.Clear(); _presentMonLastSeen = 0; _afmfEverSeen = false; }
             DebugLog.Write("[FPS-PROPRIO] Medição própria de FPS desligada.");
         }
     }
@@ -349,7 +351,8 @@ internal sealed class EtwFrameCounter : IDisposable
         lock (_framesGate)
         {
             _presentMonLastSeen = stamp;
-            if (type != FrameTypeAmdAfmf) return;
+            if (type != FrameTypeAmdAfmf && type != FrameTypeAmdFsrFg) return;
+            _afmfEverSeen = true;
             var queue = id == 1 ? _afmfPresent : _afmfFlip;
             queue.Enqueue(stamp);
             while (queue.Count > 0 && stamp - queue.Peek() > KeepTicks) queue.Dequeue();
@@ -369,15 +372,30 @@ internal sealed class EtwFrameCounter : IDisposable
         {
             var now = Stopwatch.GetTimestamp();
             if (_presentMonLastSeen == 0 || now - _presentMonLastSeen > KeepTicks) return null;
+            // Só vale como medida depois de o driver marcar pelo menos um quadro gerado nesta sessão:
+            // jogos com FSR/XeFG próprios também mandam estes eventos, e um driver que marcasse de
+            // outro jeito daria um falso "sem gerar".
+            if (!_afmfEverSeen) return null;
             return Math.Max(Rate(_afmfPresent, now), Rate(_afmfFlip, now));
         }
     }
 
+    /// <summary>Mesma conta do <see cref="TryGetFps"/>: janela de 2 s até o evento mais novo (entrega em lotes).</summary>
     private static double Rate(Queue<long> queue, long now)
     {
+        if (queue.Count == 0) return 0;
+        var last = long.MinValue;
+        foreach (var t in queue) if (t > last) last = t;
+        if (now - last > KeepTicks) return 0;
+        var first = long.MaxValue;
         var n = 0;
-        foreach (var t in queue) if (now - t <= WindowTicks + Stopwatch.Frequency) n++;   // ~3 s (entrega em lotes)
-        return n / ((WindowTicks + Stopwatch.Frequency) / (double)Stopwatch.Frequency);
+        foreach (var t in queue)
+        {
+            if (last - t > WindowTicks) continue;
+            if (t < first) first = t;
+            n++;
+        }
+        return n < 2 || last <= first ? 0 : (n - 1) * (double)Stopwatch.Frequency / (last - first);
     }
 
     private static Guid ReadGuid(IntPtr p, int offset)
