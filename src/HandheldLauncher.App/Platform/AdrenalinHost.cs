@@ -87,6 +87,7 @@ internal static class AdrenalinHost
                 ok = WaitFor(15_000);
                 if (ok) MinimizeOurWindow();
                 DebugLog.Write(ok ? $"[AMD] Adrenalin aberto e minimizado ({(dir is not null ? "Program Files" : "Store: " + appId)})." : "[AMD] Adrenalin não abriu a tempo.");
+                if (!ok) LogAmdProcesses();
             }
             if (!ok) _failures++;
             return ok;
@@ -102,21 +103,39 @@ internal static class AdrenalinHost
     private static string? FindStoreAppId()
     {
         if (_appIdSearched) return _appId;
-        _appIdSearched = true;
         try
         {
-            const string ps = "(Get-StartApps | Where-Object { $_.AppID -like '*AMDRadeonSoftware*' -or $_.Name -like 'AMD Software*' -or $_.Name -like 'AMD Radeon Software*' } | Select-Object -First 1).AppID";
+            const string ps = "(Get-StartApps | Where-Object { $_.AppID -like '*!*' -and ($_.AppID -like '*AMDRadeonSoftware*' -or $_.Name -like 'AMD Software*' -or $_.Name -like 'AMD Radeon Software*') } | Select-Object -First 1).AppID";
             using var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -Command \"{ps}\"")
             { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
             if (p is null) return null;
             var outTask = p.StandardOutput.ReadToEndAsync();
             if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch { } return null; }
+            _appIdSearched = true;   // só depois de o PowerShell responder (um início lento não vira "não instalado")
             var id = outTask.Result.Trim();
             _appId = id.Length > 0 && id.Contains('!') ? id : null;
             DebugLog.Write(_appId is null ? "[AMD] Adrenalin da Store não achado no menu Iniciar." : $"[AMD] Adrenalin da Store: {_appId}");
             return _appId;
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); return null; }
+    }
+
+    /// <summary>Diagnóstico: o que está rodando a partir da pasta da AMD (o nome do programa pode ser outro).</summary>
+    private static void LogAmdProcesses()
+    {
+        try
+        {
+            var found = new List<string>();
+            foreach (var p in Process.GetProcesses())
+                using (p)
+                {
+                    string? path = null;
+                    try { path = p.MainModule?.FileName; } catch { }
+                    if (path is not null && path.Contains("AdvancedMicroDevices", StringComparison.OrdinalIgnoreCase)) found.Add(path);
+                }
+            DebugLog.Write(found.Count == 0 ? "[AMD] Nenhum programa da AMD (Store) rodando." : "[AMD] Programas da AMD rodando: " + string.Join(" | ", found.Distinct()));
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
 
     private static bool RunTask(string name)
@@ -162,6 +181,7 @@ internal static class AdrenalinHost
                         if (p.MainWindowHandle != IntPtr.Zero) { ShowWindow(p.MainWindowHandle, SW_MINIMIZE); return; }
                 Thread.Sleep(250);
             }
+            DebugLog.Write("[AMD] Janela do Adrenalin não encontrada para minimizar.");
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
