@@ -39,9 +39,15 @@ public partial class OverlayWindow
     {
         WireGraphics();
         var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
+        // Botão disponível = o driver suporta agora OU está ligado (para sempre dar para desligar).
+        var supported = new Dictionary<AmdGraphics.Feature, bool>();
         var (available, afmf, antiLag, sharpen, rsr, chill, fsr4, gameFg) = await Task.Run(() =>
         {
             var ok = AmdGraphics.Available;
+            if (ok)
+                foreach (var f in new[] { AmdGraphics.Feature.FluidMotionFrames, AmdGraphics.Feature.AntiLag, AmdGraphics.Feature.Sharpening,
+                                          AmdGraphics.Feature.SuperResolution, AmdGraphics.Feature.Chill, AmdGraphics.Feature.FsrUpgrade })
+                    supported[f] = AmdGraphics.IsSupported(f) == true;
             bool? a = ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) : null;
             return (ok, a,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.AntiLag) : null,
@@ -56,9 +62,10 @@ public partial class OverlayWindow
         try { limit = AppSettingsStore.Load().SmartTdpLimitFps; } catch { limit = false; }
 
         _amdAvailable = available;
-        _afmfAvailable = afmf is not null;
+        bool Usable(AmdGraphics.Feature f, bool? enabled) => enabled is not null && (enabled.Value || (supported.TryGetValue(f, out var sup) && sup));
+        _afmfAvailable = Usable(AmdGraphics.Feature.FluidMotionFrames, afmf);
         _afmfReal = afmf == true;
-        _fsr4Available = fsr4 is not null;
+        _fsr4Available = Usable(AmdGraphics.Feature.FsrUpgrade, fsr4);
         _gfx = new GraphicsState
         {
             FrameGen = _lsfgIsActive ? FrameGenSource.Lossless : afmf == true ? FrameGenSource.Amd : FrameGenSource.Off,
@@ -80,7 +87,8 @@ public partial class OverlayWindow
             else if (_afmfReal && _lsfgIsActive) status = "AMD e Lossless estão ligados juntos: escolha um.";
         }
         NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status, _fsr4Available,
-            antiLag is not null, sharpen is not null, rsr is not null, chill is not null);
+            Usable(AmdGraphics.Feature.AntiLag, antiLag), Usable(AmdGraphics.Feature.Sharpening, sharpen),
+            Usable(AmdGraphics.Feature.SuperResolution, rsr), Usable(AmdGraphics.Feature.Chill, chill));
     }
 
     private async Task RequestFrameGenAsync(FrameGenSource source)

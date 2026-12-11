@@ -50,7 +50,11 @@ internal static unsafe class AmdGraphics
         get { lock (Gate) { EnsureInit(); return _services != IntPtr.Zero; } }
     }
 
-    /// <summary>Ligado? null = recurso indisponível/desconhecido.</summary>
+    /// <summary>
+    /// Ligado? null = não deu para ler. 11/12: lê mesmo quando o driver diz "não suportado agora"
+    /// — o RSR fica "não suportado" fora do jogo mas continua LIGADO, e isso deixava a Nitidez
+    /// cinza sem o launcher perceber o RSR ligado.
+    /// </summary>
     public static bool? IsEnabled(Feature feature)
     {
         lock (Gate)
@@ -60,11 +64,28 @@ internal static unsafe class AmdGraphics
             if (obj == IntPtr.Zero) return null;
             try
             {
-                byte supported = 0, enabled = 0;
-                if (!Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) || supported == 0) return null;
+                byte enabled = 0;
                 return Ok(BoolGetter(obj, FeatIsEnabled)(obj, &enabled)) ? enabled != 0 : null;
             }
             catch (Exception ex) { DebugLog.Write($"[AMD] Erro lendo {feature}: {ex.Message}"); return null; }
+            finally { Release(obj); }
+        }
+    }
+
+    /// <summary>O driver diz que o recurso pode ser usado agora? null = não deu para ler.</summary>
+    public static bool? IsSupported(Feature feature)
+    {
+        lock (Gate)
+        {
+            EnsureInit();
+            var obj = Acquire(feature);
+            if (obj == IntPtr.Zero) return null;
+            try
+            {
+                byte supported = 0;
+                return Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) ? supported != 0 : null;
+            }
+            catch (Exception ex) { DebugLog.Write($"[AMD] Erro lendo suporte de {feature}: {ex.Message}"); return null; }
             finally { Release(obj); }
         }
     }
@@ -80,9 +101,10 @@ internal static unsafe class AmdGraphics
             try
             {
                 byte supported = 0;
-                if (!Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) || supported == 0)
+                // Desligar sempre é tentado (um recurso ligado pode estar "não suportado agora").
+                if (on && (!Ok(BoolGetter(obj, FeatIsSupported)(obj, &supported)) || supported == 0))
                 {
-                    DebugLog.Write($"[AMD] {feature} não é suportado por este driver/aparelho.");
+                    DebugLog.Write($"[AMD] {feature} não é suportado agora por este driver/aparelho.");
                     return false;
                 }
                 var set = (delegate* unmanaged[Stdcall]<IntPtr, byte, int>)VtblSlot(obj, SetEnabledSlot(feature));
