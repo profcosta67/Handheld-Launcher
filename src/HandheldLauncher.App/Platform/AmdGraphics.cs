@@ -39,6 +39,8 @@ internal static unsafe class AmdGraphics
     private static readonly object Gate = new();
     private static bool _tried;
     private static IntPtr _system, _services, _services1, _services3, _gpu;
+    private static IntPtr _module;
+    private static bool _reinitTried;
 
     /// <summary>Motivo de não estar disponível (para o log e a tela).</summary>
     public static string Status { get; private set; } = "não verificado";
@@ -101,6 +103,27 @@ internal static unsafe class AmdGraphics
                         BoolGetter(obj, FeatIsEnabled)(obj, &now);
                     }
                     ok = (now != 0) == on;
+                }
+                if (!ok && !_reinitTried)
+                {
+                    // 11/12 (beta.91): com o launcher aberto pelo Windows logo no início da sessão, o
+                    // ADLX lia tudo mas recusava mudar o AFMF (ADLX_FAIL), o Anti-Lag mudava normal.
+                    // Reinicia a conversa com o driver uma vez e tenta de novo.
+                    Release(obj);
+                    obj = IntPtr.Zero;
+                    _reinitTried = true;
+                    DebugLog.Write($"[AMD] {feature}: o driver recusou; reiniciando o ADLX e tentando de novo.");
+                    Reinit();
+                    obj = Acquire(feature);
+                    if (obj != IntPtr.Zero)
+                    {
+                        var set2 = (delegate* unmanaged[Stdcall]<IntPtr, byte, int>)VtblSlot(obj, SetEnabledSlot(feature));
+                        r = set2(obj, on ? (byte)1 : (byte)0);
+                        Thread.Sleep(300);
+                        BoolGetter(obj, FeatIsEnabled)(obj, &now);
+                        ok = (now != 0) == on;
+                        if (ok) _reinitTried = false;   // deu certo: numa próxima recusa pode reiniciar de novo
+                    }
                 }
                 DebugLog.Write($"[AMD] {feature} → {(on ? "ligado" : "desligado")}: {(ok ? "ok" : $"falhou (código {r}, agora {(now != 0 ? "ligado" : "desligado")})")}");
                 return ok;
@@ -199,6 +222,26 @@ internal static unsafe class AmdGraphics
         _ => throw new ArgumentOutOfRangeException(nameof(f)),
     };
 
+    /// <summary>Solta tudo, encerra o ADLX e inicia de novo (com o lock já tomado).</summary>
+    private static void Reinit()
+    {
+        try
+        {
+            Release(_services3); Release(_services1); Release(_services); Release(_gpu);
+            _services3 = _services1 = _services = _gpu = IntPtr.Zero;
+            if (_module != IntPtr.Zero && GetProcAddress(_module, "ADLXTerminate") is var term && term != IntPtr.Zero)
+            {
+                var r = ((delegate* unmanaged[Cdecl]<int>)term)();
+                DebugLog.Write($"[AMD] ADLX encerrado (código {r}).");
+            }
+        }
+        catch (Exception ex) { DebugLog.Write($"[AMD] Erro ao encerrar o ADLX: {ex.Message}"); }
+        _system = IntPtr.Zero;
+        Interlocked.Exchange(ref _fpsAtTicks, 0);
+        _tried = false;
+        EnsureInit();
+    }
+
     private static void EnsureInit()
     {
         if (_tried) return;
@@ -207,6 +250,7 @@ internal static unsafe class AmdGraphics
         try
         {
             var module = LoadLibraryW("amdadlx64.dll");
+            _module = module;
             if (module == IntPtr.Zero) { Status = "driver AMD sem ADLX (amdadlx64.dll não encontrado)"; Log(); return; }
 
             var init = GetProcAddress(module, "ADLXInitialize");
