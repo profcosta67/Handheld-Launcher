@@ -574,7 +574,7 @@ public partial class OverlayWindow
         // não estava elevado — mesmo com o PawnIO a aplicar TDP sem admin. Agora
         // só aparece quando uma tentativa real falhar (ver ApplyTdpWattsFromQs).
         NewQsPanel.HideElevationWarning();
-        _ = RefreshGraphicsAsync();   // 0.30: geração de quadros e recursos AMD, lidos do driver
+        _ = RefreshGraphicsIfIdleAsync();   // 0.30: geração de quadros e recursos AMD, lidos do driver
     }
 
     /// <summary>

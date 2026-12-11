@@ -18,6 +18,8 @@ public partial class OverlayWindow
     private bool _afmfAvailable;
     private bool _gfxWired;
     private bool _gfxBusy;
+    /// <summary>AFMF ligado no driver de verdade (pode estar ligado junto com o Lossless, vindo do Adrenalin).</summary>
+    private bool _afmfReal;
 
     private void WireGraphics()
     {
@@ -29,6 +31,9 @@ public partial class OverlayWindow
     }
 
     /// <summary>Lê o estado real (driver AMD, Lossless, limite do TDP, configuração do jogo) e mostra no QS.</summary>
+    /// <summary>Abertura do QS: só lê se nenhuma troca estiver em andamento.</summary>
+    private Task RefreshGraphicsIfIdleAsync() => _gfxBusy ? Task.CompletedTask : RefreshGraphicsAsync();
+
     private async Task RefreshGraphicsAsync(string status = "")
     {
         WireGraphics();
@@ -50,6 +55,7 @@ public partial class OverlayWindow
 
         _amdAvailable = available;
         _afmfAvailable = afmf is not null;
+        _afmfReal = afmf == true;
         _gfx = new GraphicsState
         {
             FrameGen = _lsfgIsActive ? FrameGenSource.Lossless : afmf == true ? FrameGenSource.Amd : FrameGenSource.Off,
@@ -65,6 +71,7 @@ public partial class OverlayWindow
         {
             if (!available) status = $"Recursos AMD indisponíveis: {AmdGraphics.Status}.";
             else if (gameFg == true) status = "O jogo está com a geração de quadros dele ligada.";
+            else if (_afmfReal && _lsfgIsActive) status = "AMD e Lossless estão ligados juntos: escolha um.";
         }
         NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status);
     }
@@ -121,11 +128,16 @@ public partial class OverlayWindow
     /// <summary>O limite de FPS do TDP inteligente foi ligado no QS: um limitador só (desliga o Chill).</summary>
     private async Task OnSmartFpsLimitChangedAsync(bool on)
     {
-        if (!on) return;
-        await RefreshGraphicsAsync();
-        if (!_gfx.Chill) return;
-        var ok = await Task.Run(() => AmdGraphics.SetEnabled(AmdGraphics.Feature.Chill, false));
-        await RefreshGraphicsAsync(ok ? "Radeon Chill desligado: um limitador de FPS só." : "Não consegui desligar o Radeon Chill.");
+        if (!on || _gfxBusy) return;
+        _gfxBusy = true;
+        try
+        {
+            await RefreshGraphicsAsync();
+            if (!_gfx.Chill) return;
+            var ok = await Task.Run(() => AmdGraphics.SetEnabled(AmdGraphics.Feature.Chill, false));
+            await RefreshGraphicsAsync(ok ? "Radeon Chill desligado: um limitador de FPS só." : "Não consegui desligar o Radeon Chill.");
+        }
+        finally { _gfxBusy = false; }
     }
 
     /// <summary>Leva o driver/Lossless de <paramref name="from"/> para <paramref name="to"/>. Devolve avisos de falha.</summary>
@@ -136,8 +148,10 @@ public partial class OverlayWindow
         // Desligar primeiro (nunca há dois ligados ao mesmo tempo, nem por um instante).
         if (from.FrameGen == FrameGenSource.Lossless && to.FrameGen != FrameGenSource.Lossless && _lsfgIsActive)
             await SetLosslessAsync(false, failures);
-        if (from.FrameGen == FrameGenSource.Amd && to.FrameGen != FrameGenSource.Amd)
+        // AFMF desliga sempre que não for a escolhida — também se veio ligado do Adrenalin junto com o Lossless.
+        if (to.FrameGen != FrameGenSource.Amd && (from.FrameGen == FrameGenSource.Amd || _afmfReal))
             await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, false, "AMD Fluid Motion Frames", failures);
+        var frameGenOffFailed = failures.Count > 0;
         if (from.Rsr && !to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, false, "Radeon Super Resolution", failures);
         if (from.Sharpening && !to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, false, "Nitidez", failures);
         if (from.Chill && !to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, false, "Radeon Chill", failures);
@@ -149,10 +163,16 @@ public partial class OverlayWindow
         if (!from.Chill && to.Chill) await SetAmdAsync(AmdGraphics.Feature.Chill, true, "Radeon Chill", failures);
         if (!from.Sharpening && to.Sharpening) await SetAmdAsync(AmdGraphics.Feature.Sharpening, true, "Nitidez", failures);
         if (!from.Rsr && to.Rsr) await SetAmdAsync(AmdGraphics.Feature.SuperResolution, true, "Radeon Super Resolution", failures);
-        if (from.FrameGen != FrameGenSource.Amd && to.FrameGen == FrameGenSource.Amd)
-            await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, true, "AMD Fluid Motion Frames", failures);
-        if (from.FrameGen != FrameGenSource.Lossless && to.FrameGen == FrameGenSource.Lossless && !_lsfgIsActive)
-            await SetLosslessAsync(true, failures);
+        // Nunca duas: se a outra geração de quadros não desligou, a nova não liga.
+        if (frameGenOffFailed && to.FrameGen != FrameGenSource.Off && to.FrameGen != from.FrameGen)
+            failures.Add($"{GraphicsPolicy.Name(to.FrameGen)} não ligada: a outra não desligou.");
+        else
+        {
+            if (from.FrameGen != FrameGenSource.Amd && to.FrameGen == FrameGenSource.Amd)
+                await SetAmdAsync(AmdGraphics.Feature.FluidMotionFrames, true, "AMD Fluid Motion Frames", failures);
+            if (from.FrameGen != FrameGenSource.Lossless && to.FrameGen == FrameGenSource.Lossless && !_lsfgIsActive)
+                await SetLosslessAsync(true, failures);
+        }
         if (!from.SmartFpsLimit && to.SmartFpsLimit) SetSmartFpsLimit(true);
         return failures;
     }
@@ -166,6 +186,13 @@ public partial class OverlayWindow
     private async Task SetLosslessAsync(bool on, List<string> failures)
     {
         if (_lsfgIsActive == on) return;
+        // Desligar com o Lossless já fechado: só corrige o estado (o atalho o ligaria de novo).
+        if (!on && OperatingSystem.IsWindows() && !LosslessScalingService.IsLosslessRunning())
+        {
+            _lsfgIsActive = false;
+            UpdateLsfgButtonState();
+            return;
+        }
         await OnLsfgToggleClickCore(this, new Avalonia.Interactivity.RoutedEventArgs());
         if (_lsfgIsActive != on) failures.Add($"Não consegui {(on ? "ligar" : "desligar")} o Lossless.");
     }

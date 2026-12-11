@@ -242,12 +242,14 @@ public static class LosslessScalingService
     {
         var begin = DateTime.UtcNow;
         var reminimized = 0;
+        var sawGame = false;   // 0.30: só fecha o Lossless se houve um jogo nesta sessão
         try
         {
             while (true)
             {
                 var game = (IntPtr)Volatile.Read(ref _gameHwndRaw);
                 var gameAlive = game != IntPtr.Zero && IsWindow(game);
+                if (gameAlive) sawGame = true;
                 if (!gameAlive && DateTime.UtcNow - begin > GuardGrace) break;
 
                 if (IsLosslessRunning())
@@ -283,7 +285,7 @@ public static class LosslessScalingService
         {
             if (reminimized > 3)
                 DebugLog.Write($"[PATINHO] Janela do Lossless escondida de novo {reminimized}x nesta sessão.");
-            EndSession();
+            EndSession(sawGame);
             Interlocked.Exchange(ref _guardRunning, 0);
         }
     }
@@ -293,11 +295,12 @@ public static class LosslessScalingService
     /// (ele não fica rodando à toa nem aparece depois); se já estava aberto antes, só devolve a
     /// janela escondida, minimizada.
     /// </summary>
-    private static void EndSession()
+    private static void EndSession(bool sawGame)
     {
         try
         {
-            if (Interlocked.Exchange(ref _startedByLauncher, 0) == 1)
+            // Sem jogo visto nesta sessão (janela do jogo nunca achada): não fecha nada.
+            if (sawGame && Interlocked.Exchange(ref _startedByLauncher, 0) == 1)
             {
                 foreach (var p in Process.GetProcessesByName("LosslessScaling"))
                 {

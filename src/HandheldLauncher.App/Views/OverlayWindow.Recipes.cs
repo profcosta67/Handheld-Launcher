@@ -50,8 +50,21 @@ public partial class OverlayWindow
             // 0.30: recursos do driver AMD e geração de quadros (só se o driver responde).
             list.Add(new Knob(RecipeKnobs.FrameGen, ReadRecipeFrameGen, WriteRecipeFrameGen));
             list.Add(new Knob(RecipeKnobs.AmdAntiLag, () => ReadRecipeAmdFlag(AmdGraphics.Feature.AntiLag), v => WriteRecipeAmdFlag(AmdGraphics.Feature.AntiLag, v)));
-            list.Add(new Knob(RecipeKnobs.AmdSharpening, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Sharpening), v => WriteRecipeAmdFlag(AmdGraphics.Feature.Sharpening, v)));
-            list.Add(new Knob(RecipeKnobs.AmdSuperResolution, () => ReadRecipeAmdFlag(AmdGraphics.Feature.SuperResolution), v => WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v)));
+            list.Add(new Knob(RecipeKnobs.AmdSharpening, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Sharpening), v =>
+            {
+                // A nitidez não liga junto com o RSR (ele já aplica nitidez).
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true)
+                { DebugLog.Write("[RECEITA] Nitidez não ligada: o Radeon Super Resolution está ligado."); return false; }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.Sharpening, v);
+            }));
+            list.Add(new Knob(RecipeKnobs.AmdSuperResolution, () => ReadRecipeAmdFlag(AmdGraphics.Feature.SuperResolution), v =>
+            {
+                // Um ampliador de imagem só: nada de RSR com o Lossless; ligar o RSR desliga a nitidez.
+                if (IsOn(v) && _lsfgIsActive) { DebugLog.Write("[RECEITA] RSR não ligado: o Lossless está ligado."); return false; }
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) == true)
+                    AmdGraphics.SetEnabled(AmdGraphics.Feature.Sharpening, false);
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v);
+            }));
             list.Add(new Knob(RecipeKnobs.AmdChill, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Chill), v =>
             {
                 // Um limitador de FPS só: com o limite do TDP inteligente ligado, o Chill fica desligado.
@@ -221,6 +234,8 @@ public partial class OverlayWindow
             return null;
         }
     }
+
+    private static bool IsOn(string value) => string.Equals(value, "on", StringComparison.OrdinalIgnoreCase);
 
     private static bool? ReadAmdBool(AmdGraphics.Feature feature) =>
         OperatingSystem.IsWindows() && AmdGraphics.Available ? AmdGraphics.IsEnabled(feature) : null;

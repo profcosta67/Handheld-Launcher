@@ -86,6 +86,7 @@ internal static class LosslessAutostart
         var csv = RunSchtasks("/Query /FO CSV /V /NH");
         if (csv is null) return 0;
         var n = 0;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // /V repete a tarefa por gatilho
         foreach (var line in csv.Split('\n'))
         {
             if (!line.Contains(ExeName, StringComparison.OrdinalIgnoreCase)) continue;
@@ -93,7 +94,7 @@ internal static class LosslessAutostart
             if (fields.Count < 4) continue;
             var task = fields[1];
             var status = fields.Count > 3 ? fields[3] : "";
-            if (string.IsNullOrWhiteSpace(task) || status.Contains("Desabilitad", StringComparison.OrdinalIgnoreCase)
+            if (string.IsNullOrWhiteSpace(task) || !seen.Add(task) || status.Contains("Desabilitad", StringComparison.OrdinalIgnoreCase)
                 || status.Contains("Disabled", StringComparison.OrdinalIgnoreCase)) continue;
             if (RunSchtasks($"/Change /TN \"{task}\" /DISABLE") is not null) { n++; DebugLog.Write($"[PATINHO] Tarefa agendada do Lossless desativada: '{task}'."); }
         }
@@ -106,7 +107,7 @@ internal static class LosslessAutostart
         {
             using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
             {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
             });
             if (p is null) return null;
             var output = p.StandardOutput.ReadToEnd();
