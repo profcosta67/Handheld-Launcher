@@ -654,7 +654,8 @@ public partial class QsPanel : UserControl
     }
 
     /// <summary>0.30: mostra o estado real da geração de quadros e dos recursos AMD.</summary>
-    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status, bool fsr4Available = false)
+    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status, bool fsr4Available = false,
+        bool antiLagAvailable = true, bool sharpenAvailable = true, bool rsrAvailable = true, bool chillAvailable = true)
     {
         var fg = state.FrameGen;
         _losslessOn = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
@@ -669,6 +670,11 @@ public partial class QsPanel : UserControl
         BtnFsr4.Classes.Set("active", state.Fsr4);
         BtnUpOff.Classes.Set("active", !state.Rsr && !state.Fsr4);
         BtnFsr4.IsEnabled = amdAvailable && fsr4Available;
+        // 0.30: recurso que o driver diz não suportar fica apagado (11/12: RSR "não suportado" no Legion).
+        BtnAntiLag.IsEnabled = amdAvailable && antiLagAvailable;
+        BtnSharpen.IsEnabled = amdAvailable && sharpenAvailable;
+        BtnRsr.IsEnabled = amdAvailable && rsrAvailable;
+        BtnChill.IsEnabled = amdAvailable && chillAvailable;
         BtnChill.Classes.Set("active", state.Chill);
         TxtGraphicsStatus.Text = status;
     }

@@ -79,7 +79,8 @@ public partial class OverlayWindow
             else if (gameFg == true) status = "O jogo está com a geração de quadros dele ligada.";
             else if (_afmfReal && _lsfgIsActive) status = "AMD e Lossless estão ligados juntos: escolha um.";
         }
-        NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status, _fsr4Available);
+        NewQsPanel?.SetGraphics(_gfx, available, _afmfAvailable, status, _fsr4Available,
+            antiLag is not null, sharpen is not null, rsr is not null, chill is not null);
     }
 
     private async Task RequestFrameGenAsync(FrameGenSource source)

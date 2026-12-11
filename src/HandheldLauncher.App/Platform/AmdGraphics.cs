@@ -87,6 +87,21 @@ internal static unsafe class AmdGraphics
                 var r = set(obj, on ? (byte)1 : (byte)0);
                 byte now = 0;
                 var ok = Ok(r) && Ok(BoolGetter(obj, FeatIsEnabled)(obj, &now)) && (now != 0) == on;
+                if (!ok)
+                {
+                    // 11/12 (beta.89): o AFMF respondeu ADLX_FAIL (3). O driver pode aplicar com atraso:
+                    // espera, tenta mais uma vez e confere de novo; e anota o que o driver diz do AFMF 2.
+                    if (feature == Feature.FluidMotionFrames) LogAfmfDetails(obj);
+                    Thread.Sleep(700);
+                    BoolGetter(obj, FeatIsEnabled)(obj, &now);
+                    if ((now != 0) != on)
+                    {
+                        r = set(obj, on ? (byte)1 : (byte)0);
+                        Thread.Sleep(300);
+                        BoolGetter(obj, FeatIsEnabled)(obj, &now);
+                    }
+                    ok = (now != 0) == on;
+                }
                 DebugLog.Write($"[AMD] {feature} → {(on ? "ligado" : "desligado")}: {(ok ? "ok" : $"falhou (código {r}, agora {(now != 0 ? "ligado" : "desligado")})")}");
                 return ok;
             }
@@ -143,6 +158,32 @@ internal static unsafe class AmdGraphics
     }
 
     private static int? Cached() => Volatile.Read(ref _fpsCached) is var v && v > 0 ? v : null;
+
+    /// <summary>Diagnóstico do AFMF 2 (IADLX3DAMDFluidMotionFrames1): algoritmo, busca, desempenho, resposta rápida.</summary>
+    private static void LogAfmfDetails(IntPtr afmf)
+    {
+        try
+        {
+            IntPtr afmf1 = IntPtr.Zero;
+            int r;
+            fixed (char* iid = "IADLX3DAMDFluidMotionFrames1")
+                r = ((delegate* unmanaged[Stdcall]<IntPtr, char*, IntPtr*, int>)VtblSlot(afmf, IfaceQueryInterface))(afmf, iid, &afmf1);
+            if (!Ok(r) || afmf1 == IntPtr.Zero) { DebugLog.Write($"[AMD] AFMF 2: interface não disponível (código {r})."); return; }
+            try
+            {
+                byte algoSupported = 0;
+                var ra = BoolGetter(afmf1, 6)(afmf1, &algoSupported);              // IsSupportedAlgorithm
+                int algo = -1, search = -1, perf = -1, fast = -1;
+                var rg = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(afmf1, 7))(afmf1, &algo);    // GetAlgorithm
+                var rs = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(afmf1, 9))(afmf1, &search);  // GetSearchMode
+                var rp = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(afmf1, 11))(afmf1, &perf);   // GetPerformanceMode
+                var rf = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VtblSlot(afmf1, 13))(afmf1, &fast);   // GetFastMotionResponse
+                DebugLog.Write($"[AMD] AFMF 2: algoritmo suportado={algoSupported} ({ra}), algoritmo={algo} ({rg}), busca={search} ({rs}), desempenho={perf} ({rp}), resposta rápida={fast} ({rf}).");
+            }
+            finally { Release(afmf1); }
+        }
+        catch (Exception ex) { DebugLog.Write($"[AMD] AFMF 2: diagnóstico falhou: {ex.Message}"); }
+    }
 
     // ----------------------------------------------------------------- interno
 
