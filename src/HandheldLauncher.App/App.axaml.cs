@@ -117,14 +117,16 @@ public partial class App : Application
             // indicador "FG" do HUD enxergar o AFMF ligado pelo Adrenalin mesmo sem abrir o QS
             // (11/12, beta.89: sem abrir o QS o HUD nunca consultava o driver).
             if (OperatingSystem.IsWindows())
-                _ = System.Threading.Tasks.Task.Run(() =>
+                _ = System.Threading.Tasks.Task.Run(async () =>
                 {
-                    // O AFMF só muda com o Adrenalin rodando: garante ele em segundo plano (sem janela).
-                    if (AmdGraphics.Available && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
                     if (AmdGraphics.Available)
                         FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
                             ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd
                             : HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
+                    // O AFMF só muda com o Adrenalin rodando. Espera o login assentar (a tarefa da
+                    // própria AMD costuma abri-lo nesse meio tempo) e só então garante ele aberto.
+                    await System.Threading.Tasks.Task.Delay(30_000);
+                    if (AmdGraphics.Available && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
                 });
 
             // =====================================================================

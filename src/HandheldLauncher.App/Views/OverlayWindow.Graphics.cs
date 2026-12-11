@@ -262,7 +262,8 @@ public partial class OverlayWindow
             }
             if (_lsfgIsActive) return false;   // nunca duas
         }
-        return AmdGraphics.SetEnabled(AmdGraphics.Feature.FluidMotionFrames, on);
+        // Receita roda na thread da tela: não espera o Adrenalin abrir (ele já é garantido na abertura).
+        return AmdGraphics.SetEnabled(AmdGraphics.Feature.FluidMotionFrames, on, allowLaunch: false);
     }
 
     private static string? ReadRecipeAmdFlag(AmdGraphics.Feature feature) =>

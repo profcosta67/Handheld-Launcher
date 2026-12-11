@@ -91,7 +91,23 @@ internal static unsafe class AmdGraphics
     }
 
     /// <summary>Liga/desliga e confere lendo de novo. True se o driver ficou como pedido.</summary>
-    public static bool SetEnabled(Feature feature, bool on)
+    /// <summary>
+    /// Liga/desliga um recurso. O AFMF só muda com o Adrenalin rodando (11/12): se o driver recusar
+    /// e o Adrenalin estiver fechado, abre ele em segundo plano — FORA da trava do driver — e tenta
+    /// de novo. <paramref name="allowLaunch"/> = false na thread da tela (nunca espera o Adrenalin abrir).
+    /// </summary>
+    public static bool SetEnabled(Feature feature, bool on, bool allowLaunch = true)
+    {
+        var ok = SetEnabledCore(feature, on);
+        if (!ok && allowLaunch && feature == Feature.FluidMotionFrames && !AdrenalinHost.IsRunning())
+        {
+            DebugLog.Write("[AMD] AFMF recusado com o Adrenalin fechado: abrindo o Adrenalin em segundo plano.");
+            if (AdrenalinHost.EnsureRunning()) ok = SetEnabledCore(feature, on);
+        }
+        return ok;
+    }
+
+    private static bool SetEnabledCore(Feature feature, bool on)
     {
         lock (Gate)
         {
@@ -125,18 +141,6 @@ internal static unsafe class AmdGraphics
                         BoolGetter(obj, FeatIsEnabled)(obj, &now);
                     }
                     ok = (now != 0) == on;
-                }
-                if (!ok && feature == Feature.FluidMotionFrames && !AdrenalinHost.IsRunning())
-                {
-                    // O AFMF só muda com o Adrenalin rodando (11/12): abre ele escondido e tenta de novo.
-                    DebugLog.Write("[AMD] AFMF recusado com o Adrenalin fechado: abrindo o Adrenalin em segundo plano.");
-                    if (AdrenalinHost.EnsureRunning())
-                    {
-                        r = set(obj, on ? (byte)1 : (byte)0);
-                        Thread.Sleep(300);
-                        BoolGetter(obj, FeatIsEnabled)(obj, &now);
-                        ok = (now != 0) == on;
-                    }
                 }
                 if (!ok && !_reinitTried)
                 {
