@@ -295,15 +295,15 @@ public sealed class UpdateService
     {
         if (_pending is not null) { progress?.Invoke(100); return true; }
         if (_found is null || _foundManager is null) return false;
-        // Download parado (Wi-Fi caiu no meio): sem progresso por 90 s, cancela.
+        // Download parado (Wi-Fi caiu no meio): sem progresso por 4 min, cancela.
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        stall.CancelAfter(TimeSpan.FromSeconds(90));
+        stall.CancelAfter(TimeSpan.FromSeconds(240));
         stall.Token.ThrowIfCancellationRequested();
         try
         {
             await _foundManager.DownloadUpdatesAsync(_found, p =>
             {
-                try { stall.CancelAfter(TimeSpan.FromSeconds(90)); } catch (ObjectDisposedException) { }
+                try { stall.CancelAfter(TimeSpan.FromSeconds(240)); } catch (ObjectDisposedException) { }
                 progress?.Invoke(Math.Clamp(p, 0, 100));
             }, stall.Token);
             _pending = _found;

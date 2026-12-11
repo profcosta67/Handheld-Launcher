@@ -645,7 +645,8 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
         var ok = await _updates.DownloadAsync(progress, cancellationToken);
         if (!ok)
         {
-            UpdateStatusText = $"⬆ Não consegui baixar a v{PendingUpdateVersion} — toque pra tentar de novo";
+            UpdateStatusText = "⬆ Não consegui baixar a atualização — toque pra tentar de novo";
+            OnPropertyChanged(nameof(IsUpdateAvailable)); OnPropertyChanged(nameof(PendingUpdateVersion));
             return false;
         }
         OnPropertyChanged(nameof(IsUpdateReady));

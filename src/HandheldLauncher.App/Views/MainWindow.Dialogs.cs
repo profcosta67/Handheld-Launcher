@@ -26,7 +26,13 @@ namespace HandheldLauncher.App.Views;
 // Extraído de MainWindow.axaml.cs (v0.16) — nenhuma mudança de comportamento.
 public partial class MainWindow : Window
 {
-    private void OnUpdateBadgeClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is MainViewModel vm) _ = OpenUpdateDialogAsync(vm); }
+    private void OnUpdateBadgeClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        // 0.29: depois de um download que falhou, "toque pra tentar de novo" procura outra vez.
+        if (vm.IsUpdateAvailable) _ = OpenUpdateDialogAsync(vm);
+        else _ = vm.CheckForUpdatesAsync(userInitiated: true);
+    }
 
     private bool _updatePromptPending;
     private bool _updateRunning;
