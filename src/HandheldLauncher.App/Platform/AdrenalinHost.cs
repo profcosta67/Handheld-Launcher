@@ -13,8 +13,8 @@ namespace HandheldLauncher.App.Platform;
 /// Garante o Adrenalin rodando em segundo plano, como numa instalação normal (na bandeja):
 ///  1) a tarefa de inicialização da própria AMD ("StartCN"), que roda como o usuário, sem administrador;
 ///  2) se ela não existir, o comando da AMD (cncmd.exe restart) — só quando o Adrenalin está FECHADO;
-///  3) numa tentativa seguinte, o RadeonSoftware.exe aberto pelo Explorer (sem administrador),
-///     com a janela que NÓS abrimos minimizada.
+///  3) numa tentativa seguinte (ou já na primeira, se for o Adrenalin da Microsoft Store, como no
+///     Legion), abre pelo Explorer (sem administrador) e minimiza a janela que NÓS abrimos.
 /// No máximo uma tentativa a cada 5 min e no máximo 2 falhas por sessão (quem fechou o Adrenalin de
 /// propósito não fica vendo ele reabrir). Fica aberto depois: fechar pode desfazer o que o driver aplicou.
 /// </summary>
@@ -26,6 +26,7 @@ internal static class AdrenalinHost
     private static readonly object Sync = new();
     private static long _lastAttempt = long.MinValue / 2;
     private static int _failures, _attempts;
+    private static bool _pathLogged;
 
     private static readonly string[] Dirs =
     {
@@ -38,8 +39,16 @@ internal static class AdrenalinHost
         try
         {
             var list = Process.GetProcessesByName("RadeonSoftware");
-            foreach (var p in list) p.Dispose();
-            return list.Length > 0;
+            try
+            {
+                if (list.Length > 0 && !_pathLogged)
+                {
+                    _pathLogged = true;
+                    try { DebugLog.Write($"[AMD] Adrenalin rodando: {list[0].MainModule?.FileName}"); } catch { }
+                }
+                return list.Length > 0;
+            }
+            finally { foreach (var p in list) p.Dispose(); }
         }
         catch { return false; }
     }
@@ -57,10 +66,13 @@ internal static class AdrenalinHost
             if (_failures >= 2 || now - _lastAttempt < 5 * 60_000) return false;
             _lastAttempt = now;
             var dir = Dirs.FirstOrDefault(d => File.Exists(Path.Combine(d, "RadeonSoftware.exe")));
-            if (dir is null) { DebugLog.Write("[AMD] Adrenalin não encontrado (RadeonSoftware.exe)."); _failures = 2; return false; }
+            // 11/12 (beta.93): no Legion o Adrenalin é o da Microsoft Store (pasta WindowsApps), não o
+            // de C:\Program Files\AMD\CNext. Esse só abre pelo menu Iniciar (AppID).
+            var appId = dir is null ? FindStoreAppId() : null;
+            if (dir is null && appId is null) { DebugLog.Write("[AMD] Adrenalin não encontrado (nem em Program Files nem na Store)."); _failures++; return false; }
 
             bool ok;
-            if (_attempts++ == 0)
+            if (dir is not null && _attempts++ == 0)
             {
                 // Tentativa 1: o jeito da própria AMD (sem janela). Espera o tempo todo, sem misturar caminhos.
                 var how = RunTask("StartCN") ? "tarefa StartCN" : RunCncmd(dir) ? "cncmd" : null;
@@ -69,17 +81,42 @@ internal static class AdrenalinHost
             }
             else
             {
-                // Tentativa seguinte: abre o programa pelo Explorer (como o usuário) e minimiza a janela que abrimos.
-                using (Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Path.Combine(dir, "RadeonSoftware.exe")}\"") { UseShellExecute = false })) { }
+                // Abre pelo Explorer (como o usuário, sem administrador) e minimiza a janela que abrimos.
+                var target = dir is not null ? $"\"{Path.Combine(dir, "RadeonSoftware.exe")}\"" : $"shell:AppsFolder\\{appId}";
+                using (Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = false })) { }
                 ok = WaitFor(15_000);
                 if (ok) MinimizeOurWindow();
-                DebugLog.Write(ok ? "[AMD] Adrenalin aberto (minimizado)." : "[AMD] Adrenalin não abriu a tempo.");
+                DebugLog.Write(ok ? $"[AMD] Adrenalin aberto e minimizado ({(dir is not null ? "Program Files" : "Store: " + appId)})." : "[AMD] Adrenalin não abriu a tempo.");
             }
             if (!ok) _failures++;
             return ok;
         }
         catch (Exception ex) { DebugLog.Write($"[AMD] Não consegui abrir o Adrenalin: {ex.Message}"); _failures++; return false; }
         finally { Monitor.Exit(Sync); }
+    }
+
+    private static string? _appId;
+    private static bool _appIdSearched;
+
+    /// <summary>AppID do Adrenalin da Microsoft Store (pelo menu Iniciar). Null se não houver.</summary>
+    private static string? FindStoreAppId()
+    {
+        if (_appIdSearched) return _appId;
+        _appIdSearched = true;
+        try
+        {
+            const string ps = "(Get-StartApps | Where-Object { $_.AppID -like '*AMDRadeonSoftware*' -or $_.Name -like 'AMD Software*' -or $_.Name -like 'AMD Radeon Software*' } | Select-Object -First 1).AppID";
+            using var p = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -Command \"{ps}\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+            if (p is null) return null;
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(10_000)) { try { p.Kill(); } catch { } return null; }
+            var id = outTask.Result.Trim();
+            _appId = id.Length > 0 && id.Contains('!') ? id : null;
+            DebugLog.Write(_appId is null ? "[AMD] Adrenalin da Store não achado no menu Iniciar." : $"[AMD] Adrenalin da Store: {_appId}");
+            return _appId;
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); return null; }
     }
 
     private static bool RunTask(string name)
