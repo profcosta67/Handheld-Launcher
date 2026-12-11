@@ -3,6 +3,9 @@
 Mais recente primeiro. Cada versão tem notas completas em [`release-notes/`](release-notes/).
 Betas não entram aqui: o que eles trazem aparece na versão estável que os junta.
 
+## [0.29.0] — 2026-12-11
+Receitas por jogo (TDP, meta, ventoinha, tela, cor, plano de energia e HUD aplicados ao abrir e desfeitos ao fechar; respeitam o dock), janela de atualização com Atualizar agora / Mais tarde e anel de progresso, busca de versão sem o limite da API do GitHub, limpeza de cache do launcher e log trocado por idade. [Notas](release-notes/0.29.0.md)
+
 ## [0.28.0] — 2026-12-06
 Diagnóstico de bateria e aviso de carregador no jogo, HUD desenhado pelo próprio launcher (RTSS opcional), ports na aba Emuladores, launcher bem mais leve com jogo aberto (fim de ~4,5 GB/min de alocação no vigia do jogo), abertura pré-compilada, encerramento que não trava, recuperação de tela parada e TDP inteligente que não trava no começo do jogo. [Notas](release-notes/0.28.0.md)
 
