@@ -882,6 +882,32 @@ public partial class QsPanel : UserControl
         _ => "Person.",
     };
 
+    /// <summary>12/12: ícones do QS (traço, grade 24×24) no lugar dos emojis — a chave é o emoji antigo.</summary>
+    private static readonly Dictionary<string, string> QsIcons = new()
+    {
+        ["💾"] = "M5 3 H16 L21 8 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z M7 3 V8 H15 V3 M7 21 V14 H17 V21",
+        ["⚡"] = "M13 2 L4 14 H11 L10 22 L19 10 H12 Z",
+        ["🚫"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M5.6 5.6 L18.4 18.4",
+        ["📉"] = "M3 20 H21 M8 15 V20",
+        ["📊"] = "M3 20 H21 M7 14 V20 M12 10 V20",
+        ["📈"] = "M3 20 H21 M6 15 V20 M10 11 V20 M14 7 V20 M18 3 V20",
+        ["🧠"] = "M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z",
+        ["🍃"] = "M5 19 C5 10 11 5 20 4 C19 13 14 19 5 19 Z M5 19 L13 11",
+        ["🎯"] = "M4 17 A8 8 0 1 1 20 17 M12 13 L16 9",
+        ["🚀"] = "M5 12 L12 5 L19 12 M5 19 L12 12 L19 19",
+        ["🎚"] = "M4 6 H20 M4 12 H20 M4 18 H20 M9 4 V8 M15 10 V14 M7 16 V20",
+        ["🖥️"] = "M4 4 H20 A2 2 0 0 1 22 6 V15 A2 2 0 0 1 20 17 H4 A2 2 0 0 1 2 15 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 17 V21",
+        ["🤖"] = "M12 10 A2 2 0 1 1 12 14 A2 2 0 1 1 12 10 Z M12 10 C12 6 13 3 16 3 C18 3 18 6 16 8 M14 12 C18 12 21 13 21 16 C21 18 18 18 16 16 M12 14 C12 18 11 21 8 21 C6 21 6 18 8 16 M10 12 C6 12 3 11 3 8 C3 6 6 6 8 8",
+        ["🤫"] = "M4 9 H8 L13 5 V19 L8 15 H4 Z M17 9 L22 14 M22 9 L17 14",
+        ["⚖️"] = "M3 12 C6 8 9 8 12 12 C15 16 18 16 21 12",
+        ["🔥"] = "M12 3 C15 7 18 9 18 14 A6 6 0 0 1 6 14 C6 11 8 9 9 7 C10 9 11 10 12 10 C12 7 12 5 12 3 Z",
+        ["✳️"] = "M12 10 A2 2 0 1 1 12 14 A2 2 0 1 1 12 10 Z",
+        ["⚪"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M12 3 V21",
+        ["💡"] = "M12 3 C16 8 18 11 18 14 A6 6 0 0 1 6 14 C6 11 8 8 12 3 Z",
+        ["⚫"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8 Z",
+        ["🌙"] = "M20 14 A8 8 0 1 1 10 4 A6 6 0 0 0 20 14 Z",
+    };
+
     private Button MakeChip(string? emoji, string label)
     {
         var stack = new StackPanel
@@ -892,7 +918,26 @@ public partial class QsPanel : UserControl
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
         if (!string.IsNullOrEmpty(emoji))
-            stack.Children.Add(new TextBlock { Text = emoji, FontSize = 16, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        {
+            // 12/12: ícones de traço no lugar dos emojis (seguem a cor do botão: normal e ativo).
+            if (QsIcons.TryGetValue(emoji, out var data))
+            {
+                var path = new Avalonia.Controls.Shapes.Path
+                {
+                    Data = Avalonia.Media.Geometry.Parse(data),
+                    Width = 18, Height = 18,
+                    Stretch = Avalonia.Media.Stretch.Uniform,
+                    StrokeThickness = 1.8,
+                    StrokeLineCap = Avalonia.Media.PenLineCap.Round,
+                    StrokeJoin = Avalonia.Media.PenLineJoin.Round,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                };
+                path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty,
+                    new Avalonia.Data.Binding("Foreground") { RelativeSource = new Avalonia.Data.RelativeSource(Avalonia.Data.RelativeSourceMode.FindAncestor) { AncestorType = typeof(Button) } });
+                stack.Children.Add(path);
+            }
+            else stack.Children.Add(new TextBlock { Text = emoji, FontSize = 16, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        }
         stack.Children.Add(new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
 
         return new Button
@@ -1207,7 +1252,7 @@ public partial class QsPanel : UserControl
     public void SetRecordingVisual(bool isRecording)
     {
         if (BtnRecord is null) return;
-        BtnRecord.Content = isRecording ? "⏹ Parar" : "🎥 Gravar";
+        BtnRecord.Content = isRecording ? "■  Parar" : "●  Gravar";
         // Remove sempre antes de pôr: Classes é lista, Add repetido empilha a mesma classe e o
         // botão ficava vermelho depois de parar.
         BtnRecord.Classes.Remove("recording");
@@ -1218,7 +1263,7 @@ public partial class QsPanel : UserControl
     public void SetPrintFeedback(string? text)
     {
         if (BtnPrint is null) return;
-        BtnPrint.Content = string.IsNullOrEmpty(text) ? "📷 Print" : text;
+        BtnPrint.Content = string.IsNullOrEmpty(text) ? "Print" : text;
         BtnPrint.Classes.Remove("active");
         if (!string.IsNullOrEmpty(text)) BtnPrint.Classes.Add("active");
     }

@@ -209,8 +209,8 @@
   <Border x:Name="CaptureCard" Classes="qsGroup qsCard" Padding="10,6">
             <StackPanel Spacing="0">
               <UniformGrid Rows="1">
-                <Button x:Name="BtnPrint" Content="📷 Print" Classes="pill" Click="OnPrintClick" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
-                <Button x:Name="BtnRecord" Content="🎥 Gravar" Classes="pill" Click="OnRecordClick" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
+                <Button x:Name="BtnPrint" Content="Print" Classes="pill" Click="OnPrintClick" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
+                <Button x:Name="BtnRecord" Content="●  Gravar" Classes="pill" Click="OnRecordClick" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
               </UniformGrid>
             </StackPanel>
           </Border>
@@ -330,7 +330,7 @@
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                 <Button x:Name="BtnFgOff" Content="Desligada" Classes="pill" Click="OnFrameGenClick" Tag="off" />
                 <Button x:Name="BtnFgAmd" Content="AMD" Classes="pill" Click="OnFrameGenClick" Tag="amd" />
-                <Button x:Name="BtnLosslessToggle" Content="🦆  Lossless" Classes="pill" Click="OnFrameGenClick" Tag="lossless" />
+                <Button x:Name="BtnLosslessToggle" Content="Lossless" Classes="pill" Click="OnFrameGenClick" Tag="lossless" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,8,0,0">
                 <Button x:Name="BtnLossless2x" Content="2x" Classes="pill" Click="OnLosslessMultiplierClick" Tag="2" />
