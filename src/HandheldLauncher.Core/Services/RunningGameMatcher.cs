@@ -32,7 +32,7 @@ public static class RunningGameMatcher
         var dirOwners = candidates
             .Where(g => !string.IsNullOrWhiteSpace(g.InstallDirectory) && !ManualLaunchTarget.IsSwitchEmulator(g.ExecutablePath))
             .Select(g => (Game: g, Dir: Norm(g.InstallDirectory!).TrimEnd('\\', '/')))
-            .Where(x => Depth(x.Dir) >= 2)
+            .Where(x => Depth(x.Dir) >= 3)   // "C:\\Games" é genérico demais
             .GroupBy(x => x.Dir, StringComparer.OrdinalIgnoreCase)
             .Where(grp => grp.Count() == 1)
             .Select(grp => grp.First())
