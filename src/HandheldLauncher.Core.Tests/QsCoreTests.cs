@@ -135,8 +135,9 @@ public class ScreenPresetsFromModesTests
     {
         var modes = new[] { (2560, 1440), (1920, 1080), (1600, 900), (1280, 720), (1920, 1200), (1280, 1024), (800, 600), (2560, 1440) };
         var p = ScreenPresets.FromModes(modes)!;
-        Assert.Equal(new[] { "720p", "900p", "1080p", "1440p" }, p.Select(x => x.Label));
+        Assert.Equal(new[] { "720p", "900p", "1080p", "1200p", "1440p" }, p.Select(x => x.Label));
         Assert.Equal(2560, p[^1].Width);
+        Assert.Equal(1920, p.Single(x => x.Label == "1200p").Width);   // 16:10 num monitor 16:9
     }
 
     [Fact]

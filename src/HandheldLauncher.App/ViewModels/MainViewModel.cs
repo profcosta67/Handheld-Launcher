@@ -839,9 +839,37 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
                 // 24/11: ports (jogos de console refeitos para PC, pasta Ports)
                 SubFilters.Add(new SubFilterViewModel("Ports", "#FFB74D", "#2A1600", g => g.Id.StartsWith(HandheldLauncher.Core.Services.PortsLibraryScanner.IdPrefix, StringComparison.Ordinal)));
                 break;
+
+            case LibraryFilter.NotInstalled:
+                // 0.31: filtro pela letra inicial — só as letras que existem na lista ("#" = número/símbolo).
+                foreach (var letter in OwnedNotInstalledGames.Select(o => InitialOf(o.Title)).Distinct().OrderBy(l => l == "#" ? "" : l, StringComparer.Ordinal))
+                {
+                    var l = letter;
+                    SubFilters.Add(new SubFilterViewModel(l, "#7C5CFC", "#FFFFFF", g => InitialOf(g.Title) == l));
+                }
+                break;
         }
         OnPropertyChanged(nameof(HasSubFilters));
         UpdateSubFilterCursorFlags();
+    }
+
+    /// <summary>Título para ordenar: sem "The " / "A " no começo e sem acento de símbolo.</summary>
+    private static string SortTitle(string? title)
+    {
+        var t = (title ?? "").Trim();
+        foreach (var prefix in new[] { "The ", "A " })
+            if (t.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && t.Length > prefix.Length) return t[prefix.Length..];
+        return t;
+    }
+
+    /// <summary>Letra inicial para o filtro (A–Z; acentos viram a letra base; o resto vira "#").</summary>
+    private static string InitialOf(string? title)
+    {
+        var t = SortTitle(title);
+        if (t.Length == 0) return "#";
+        var c = t.Normalize(System.Text.NormalizationForm.FormD)[0];
+        c = char.ToUpperInvariant(c);
+        return c is >= 'A' and <= 'Z' ? c.ToString() : "#";
     }
 
     private bool MatchesSubFilters(GameEntry game)
@@ -1247,9 +1275,11 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
 
         if (_activeFilter == LibraryFilter.NotInstalled)
         {
-            foreach (var owned in OwnedNotInstalledGames)
+            // 0.31: em ordem alfabética, com filtro pela letra inicial (chips no topo).
+            foreach (var owned in OwnedNotInstalledGames.OrderBy(o => SortTitle(o.Title), StringComparer.CurrentCultureIgnoreCase))
             {
                 var entry = _library.BuildEntryForOwnedGame(owned);
+                if (!MatchesSubFilters(entry)) continue;
                 Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames)); // 🟢 Adicionado _steamOwnedGames
             }
         }
@@ -1267,7 +1297,7 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
             }
         }
 
-        ReorderLastPlayedFirst();
+        if (_activeFilter != LibraryFilter.NotInstalled) ReorderLastPlayedFirst();
         UpdateNotInstalledTabMessage();
         var restoredIndex = previouslySelectedId is null
             ? 0

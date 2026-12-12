@@ -83,6 +83,7 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
     {
         var results = new List<DownloadProgressInfo>();
         if (_steamRoot is null) return results;
+        var log = SteamContentLog.Read(_steamRoot);
 
         foreach (var libraryPath in GetLibraryFolders(_steamRoot))
         {
@@ -91,12 +92,16 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
 
             foreach (var manifestPath in Directory.EnumerateFiles(steamappsDir, "appmanifest_*.acf"))
             {
-                var progress = TryParseDownloadProgress(manifestPath);
+                var progress = TryParseDownloadProgress(manifestPath, log, steamappsDir);
                 if (progress is not null) results.Add(progress);
             }
         }
 
-        return results;
+        // O que a Steam está mexendo agora vem primeiro; o resto fica "Na fila", na ordem do log.
+        return results
+            .OrderBy(r => r.Phase is "Baixando" or "Atualizando arquivos" ? 0 : r.Phase == "Pausado" ? 1 : 2)
+            .ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
     }
 
     /// <summary>
@@ -110,7 +115,8 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
     /// documentados oficialmente, enquanto comparar os dois Bytes é um
     /// sinal simples e estável.
     /// </summary>
-    private static DownloadProgressInfo? TryParseDownloadProgress(string manifestPath)
+    private static DownloadProgressInfo? TryParseDownloadProgress(string manifestPath,
+        Dictionary<string, SteamContentLog.AppStatus>? log = null, string? steamappsDir = null)
     {
         VdfNode root;
         try
@@ -127,20 +133,74 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
 
         var name = appState.GetString("name");
         if (string.IsNullOrWhiteSpace(name)) return null;
+        var appId = appState.GetString("appid");
 
-        var bytesDownloadedText = appState.GetString("BytesDownloaded");
-        var bytesToDownloadText = appState.GetString("BytesToDownload");
+        long.TryParse(appState.GetString("BytesDownloaded"), out var bytesDownloaded);
+        long.TryParse(appState.GetString("BytesToDownload"), out var bytesToDownload);
+        long.TryParse(appState.GetString("BytesStaged"), out var bytesStaged);
+        long.TryParse(appState.GetString("BytesToStage"), out var bytesToStage);
 
-        if (!long.TryParse(bytesDownloadedText, out var bytesDownloaded)) return null;
-        if (!long.TryParse(bytesToDownloadText, out var bytesToDownload)) return null;
+        SteamContentLog.AppStatus? live = null;
+        if (appId is not null) log?.TryGetValue(appId, out live);
 
-        if (bytesToDownload <= 0 || bytesDownloaded >= bytesToDownload) return null;
+        var downloadPending = bytesToDownload > 0 && bytesDownloaded < bytesToDownload;
+        var stagePending = bytesToStage > 0 && bytesStaged < bytesToStage;
+        var liveRunning = live?.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating or SteamContentLog.Phase.Paused;
+        // 0.31: a Steam terminou segundo o log → não é mais download, mesmo com o .acf ainda velho.
+        if (live?.Phase == SteamContentLog.Phase.Finished) return null;
+        if (!downloadPending && !stagePending && !liveRunning) return null;
+
+        // Totais do log quando o .acf ainda não foi regravado.
+        if (bytesToDownload <= 0 && live?.DownloadTotal is > 0) bytesToDownload = live.DownloadTotal.Value;
+        if (bytesToStage <= 0 && live?.StageTotal is > 0) bytesToStage = live.StageTotal.Value;
+
+        // Ao vivo: a Steam escreve os arquivos novos em steamapps/downloading/<appid> enquanto baixa.
+        double? liveDownloadPct = null;
+        if (steamappsDir is not null && appId is not null && bytesToStage > 0)
+        {
+            try
+            {
+                var dir = Path.Combine(steamappsDir, "downloading", appId);
+                if (Directory.Exists(dir))
+                {
+                    long size = 0;
+                    foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                        try { size += new FileInfo(f).Length; } catch { }
+                    liveDownloadPct = Math.Clamp((double)size / bytesToStage * 100.0, 0, 100);
+                }
+            }
+            catch { }
+        }
+
+        var downloadPct = bytesToDownload > 0 ? Math.Clamp((double)bytesDownloaded / bytesToDownload * 100.0, 0, 100) : 0;
+        if (liveDownloadPct is { } lp && lp > downloadPct) downloadPct = lp;
+        var stagePct = bytesToStage > 0 ? Math.Clamp((double)bytesStaged / bytesToStage * 100.0, 0, 100) : 0;
+
+        string phase;
+        double percent;
+        switch (live?.Phase)
+        {
+            case SteamContentLog.Phase.Updating:
+                phase = "Atualizando arquivos"; percent = stagePct; break;
+            case SteamContentLog.Phase.Downloading:
+                phase = "Baixando"; percent = downloadPct; break;
+            case SteamContentLog.Phase.Paused:
+                phase = "Pausado"; percent = downloadPending ? downloadPct : stagePct; break;
+            default:
+                // Sem notícia no log: se já baixou tudo e falta aplicar, está atualizando; se nada andou, está na fila.
+                if (!downloadPending && stagePending) { phase = "Atualizando arquivos"; percent = stagePct; }
+                else if (bytesDownloaded <= 0 && (liveDownloadPct ?? 0) <= 0) { phase = "Na fila"; percent = 0; }
+                else { phase = "Baixando"; percent = downloadPct; }
+                break;
+        }
 
         return new DownloadProgressInfo
         {
             Title = name,
+            AppId = appId,
+            Phase = phase,
             Source = GameSource.Steam,
-            PercentComplete = (double)bytesDownloaded / bytesToDownload * 100.0,
+            PercentComplete = percent,
             BytesDownloaded = bytesDownloaded,
             BytesToDownload = bytesToDownload,
         };

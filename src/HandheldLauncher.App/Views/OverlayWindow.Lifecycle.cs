@@ -475,7 +475,12 @@ public partial class OverlayWindow
             NewQsPanel.SetHud(_currentHudIndex);
             DebugLog.Write($"[HUD] Preset escolhido no QS: '{PerformanceHud.PresetNames[_currentHudIndex]}'.");
         };
-        NewQsPanel.ResolutionRequested += (_, button) => ApplyResolutionFromQs(button.Tag?.ToString() ?? string.Empty);
+        NewQsPanel.ResolutionRequested += (_, button) =>
+        {
+            ApplyResolutionFromQs(button.Tag?.ToString() ?? string.Empty);
+            DispatcherTimer.RunOnce(RefreshQsRefreshRates, TimeSpan.FromMilliseconds(1500));   // os Hz mudam com a resolução
+        };
+        NewQsPanel.RefreshRateRequested += (_, hz) => ApplyRefreshFromQs(hz);
         NewQsPanel.FanRequested += (_, button) => OnFanClick(button, new RoutedEventArgs());
         NewQsPanel.ColorRequested += (_, button) => OnColorClick(button, new RoutedEventArgs());
         NewQsPanel.MultiplierRequested += (_, button) => OnMultiplierClick(button, new RoutedEventArgs());
@@ -596,6 +601,7 @@ public partial class OverlayWindow
                 current = $"{Math.Max(cw, chh)}x{Math.Min(cw, chh)}";
             NewQsPanel.SetResolutions(presets, current);
         }
+        RefreshQsRefreshRates();
     }
 
     /// <summary>

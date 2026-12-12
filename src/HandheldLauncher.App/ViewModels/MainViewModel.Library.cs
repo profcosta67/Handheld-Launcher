@@ -154,7 +154,7 @@ public sealed partial class MainViewModel
             var owned = await _library.GetOwnedButNotInstalledSteamGamesAsync();
             if (!IsDownloadsOpen && _activeFilter != LibraryFilter.NotInstalled) return;
             OwnedNotInstalledGames.Clear(); foreach (var game in owned) OwnedNotInstalledGames.Add(game);
-            if (_activeFilter == LibraryFilter.NotInstalled) { RebuildGamesFromLibrary(); _ = FetchMissingArtworkForOwnedGames(); }
+            if (_activeFilter == LibraryFilter.NotInstalled) { RebuildSubFilters(); RebuildGamesFromLibrary(); _ = FetchMissingArtworkForOwnedGames(); }
         }
         catch (Exception ex) { OwnedGamesErrorMessage = $"Erro ao buscar jogos da conta: {ex.Message}"; }
         finally { IsLoadingOwnedGames = false; UpdateNotInstalledTabMessage(); }

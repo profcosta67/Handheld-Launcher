@@ -62,7 +62,7 @@ public static class ScreenPresets
     /// a mesma proporção, preferindo as alturas comuns. Null se a lista não serve (cai no
     /// <see cref="ForDevice"/>).
     /// </summary>
-    public static IReadOnlyList<ScreenPreset>? FromModes(IEnumerable<(int Width, int Height)>? modes, int max = 4)
+    public static IReadOnlyList<ScreenPreset>? FromModes(IEnumerable<(int Width, int Height)>? modes, int max = 6)
     {
         if (modes is null) return null;
         var all = modes.Where(m => m.Width > 0 && m.Height > 0)
@@ -71,16 +71,14 @@ public static class ScreenPresets
         if (all.Count == 0) return null;
         var native = all.OrderByDescending(m => (long)m.W * m.H).First();
         var aspect = (double)native.W / native.H;
-        var sameAspect = all.Where(m => m.H >= 720 && Math.Abs((double)m.W / m.H - aspect) / aspect <= 0.02)
-                            .GroupBy(m => m.H).Select(g => g.OrderByDescending(m => m.W).First())
-                            .OrderByDescending(m => m.H).ToList();
+        // 12/12 (0.31): também resoluções de outro formato que a tela aceita (ex.: 1920×1200, a nativa do
+        // Legion, num monitor 16:9). Por altura: a do mesmo formato da nativa, senão a mais larga.
+        var byHeight = all.Where(m => m.H >= 720 && m.H <= native.H && (m.H == native.H || Array.IndexOf(PreferredHeights, m.H) >= 0))
+                          .GroupBy(m => m.H)
+                          .Select(g => g.OrderBy(m => Math.Abs((double)m.W / m.H - aspect) / aspect <= 0.02 ? 0 : 1).ThenByDescending(m => m.W).First())
+                          .ToList();
         var picked = new List<(int W, int H)> { native };
-        foreach (var m in sameAspect.Where(m => m.H != native.H && Array.IndexOf(PreferredHeights, m.H) >= 0))
-        {
-            if (picked.Count >= max) break;
-            picked.Add(m);
-        }
-        foreach (var m in sameAspect.Where(m => !picked.Contains(m)))
+        foreach (var m in byHeight.Where(m => m.H != native.H).OrderByDescending(m => m.H))
         {
             if (picked.Count >= max) break;
             picked.Add(m);

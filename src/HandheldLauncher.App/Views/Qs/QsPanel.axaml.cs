@@ -180,6 +180,7 @@ public partial class QsPanel : UserControl
         _cards.Add(RecipeCard);
         _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
         _cards.Add(FpsLimitBox);  // 0.30: grupo 12 (limite de FPS, aba Desempenho)
+        _cards.Add(RefreshCard);  // 0.31: grupo 13 (Hz, aba Tela)
         _fpsLimitNav.Add(BtnFpsLimitToggle);
         FpsLimitSlider.PropertyChanged += (_, e) =>
         {
@@ -372,7 +373,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _tabButtons = new();
     /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
     /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
-    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
+    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 13, 2, 5 } };
     private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
     private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
 
@@ -1170,6 +1171,40 @@ public partial class QsPanel : UserControl
         foreach (var b in _resolutionButtons) b.Classes.Set("active", Equals(b.Tag, currentWxh));
     }
 
+    // ---- 0.31: taxa de atualização (Hz) ----
+    private readonly List<Button> _refreshButtons = new();
+    public event EventHandler<int>? RefreshRateRequested;
+
+    /// <summary>Hz aceitos na resolução atual da tela em uso (do menor ao maior) e o atual.</summary>
+    public void SetRefreshRates(IReadOnlyList<int> rates, int current)
+    {
+        var tags = rates.Select(r => r.ToString()).ToList();
+        if (!tags.SequenceEqual(_refreshButtons.Select(b => b.Tag?.ToString() ?? "")))
+        {
+            RefreshHost.Children.Clear();
+            _refreshButtons.Clear();
+            foreach (var hz in rates)
+            {
+                var button = MakeChip(null, $"{hz} Hz");
+                button.Tag = hz.ToString();
+                button.Click += (_, _) => ActivateRefresh(button);
+                _refreshButtons.Add(button);
+                RefreshHost.Children.Add(button);
+            }
+        }
+        foreach (var b in _refreshButtons) b.Classes.Set("active", Equals(b.Tag, current.ToString()));
+        RefreshCard.IsVisible = _tab == 2 && rates.Count > 1;
+        if (rates.Count > 1) _hiddenByFeature.Remove(13); else _hiddenByFeature.Add(13);
+    }
+
+    private void ActivateRefresh(Button button)
+    {
+        if (!int.TryParse(button.Tag?.ToString(), out var hz)) return;
+        foreach (var other in _refreshButtons) other.Classes.Remove("active");
+        button.Classes.Add("active");
+        RefreshRateRequested?.Invoke(this, hz);
+    }
+
     private void ActivateResolution(Button button)
     {
         foreach (var other in _resolutionButtons) other.Classes.Remove("active");
@@ -1387,6 +1422,7 @@ public partial class QsPanel : UserControl
         9 => _powerPlanButtons,
         10 => _recipeButtons,
         12 => _fpsLimitNav,
+        13 => _refreshButtons,
         _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
@@ -1442,6 +1478,9 @@ public partial class QsPanel : UserControl
                 break;
             case 12:
                 ToggleFpsLimitCard();
+                break;
+            case 13:
+                if (index >= 0 && index < _refreshButtons.Count) ActivateRefresh(_refreshButtons[index]);
                 break;
         }
     }
