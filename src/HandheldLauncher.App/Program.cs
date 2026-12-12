@@ -103,6 +103,15 @@ internal static class Program
         // Esta instância faz só a tarefa e sai — tem de ser ANTES do mutex de
         // instância única (e antes do CrashReport), senão perdia a disputa e só
         // trazia a janela já aberta para a frente.
+#if WINDOWS
+        // 0.31: ajudante privilegiado (sem janela; antes do mutex de instância única).
+        if (args.Length > 0 && args[0] == HandheldLauncher.App.Platform.PrivilegedHelper.Argument)
+        {
+            HandheldLauncher.App.Diagnostics.CrashReport.Install("ajudante-privilegiado");
+            Environment.Exit(HandheldLauncher.App.Platform.PrivilegedHelper.Run(args));
+        }
+#endif
+
         if (ElevationService.TryRunTask(args, out var elevationExitCode))
         {
             Environment.Exit(elevationExitCode);

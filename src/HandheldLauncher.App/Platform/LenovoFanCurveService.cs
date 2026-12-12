@@ -86,6 +86,15 @@ public sealed class LenovoFanCurveService : IDisposable
 
     public bool TryApplyPreset(string mode, out string message)
     {
+#if WINDOWS
+        // 0.31: pelo ajudante privilegiado quando ele estiver no ar (ele guarda a curva original).
+        if (!WindowsHardwareService.IsHelperProcess && PrivilegedHelperClient.ShouldUse
+            && PrivilegedHelperClient.Fan(mode, out var helperMessage) is { } viaHelper)
+        {
+            message = helperMessage;
+            return viaHelper;
+        }
+#endif
         lock (_sync)
         {
             if (!IsSupportedModel) { message = "Modelo não suportado."; return false; }
@@ -138,6 +147,11 @@ if (target.SequenceEqual(current))
 
     public void RestoreOriginal()
     {
+#if WINDOWS
+        // 0.31: a curva pode ter sido gravada pelo ajudante; ele restaura a dele (e aqui segue a local, se houver).
+        if (!WindowsHardwareService.IsHelperProcess && PrivilegedHelperClient.ShouldUse)
+            PrivilegedHelperClient.FanRestore();
+#endif
         lock (_sync)
         {
             if (_disposed || !_hasWrittenCurve || _original is null || !IsSupportedModel) return;

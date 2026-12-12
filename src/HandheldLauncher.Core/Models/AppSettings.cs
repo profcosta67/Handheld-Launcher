@@ -102,6 +102,13 @@ public class AppSettings
     // abertura/fecho do overlay. Desligado, o estado apenas fica no log e na
     // Saúde do aparelho.
     public bool HidHideElevateOnDemand { get; set; } = false;
+
+    /// <summary>
+    /// 0.31 (ajudante privilegiado, docs/admin-helper.md etapa 2): com o launcher ainda como
+    /// administrador, TDP, ventoinha e temperatura passam pelo processo ajudante (com o caminho
+    /// antigo de reserva). Ligado nas betas para validar no aparelho; settings.json desliga.
+    /// </summary>
+    public bool UsePrivilegedHelper { get; set; } = true;
    public bool GameModeEnabled { get; set; } = true;
     public string RawgApiKey { get; set; } = string.Empty;
     public int Theme { get; set; } = 0;

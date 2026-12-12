@@ -47,6 +47,9 @@ public partial class App : Application
             // O manifesto exige elevação para que os controles de hardware
             // funcionem sem pedir UAC a cada ação.
             DebugLog.Write($"[ELEVACAO] Launcher a correr {(ElevationService.IsElevated ? "COMO ADMINISTRADOR" : "sem administrador (modo padrão)")}.");
+#if WINDOWS
+            PrivilegedHelperClient.StartIfNeeded();   // 0.31: ajudante privilegiado (TDP/ventoinha/temperatura)
+#endif
 
             // Aparece na "Saúde do aparelho": sem administrador, mascarar o
             // controle (HidHide) e escrever TDP não têm efeito.
