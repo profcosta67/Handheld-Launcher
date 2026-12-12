@@ -94,7 +94,8 @@ public partial class FirstRunWindow : Window
         {
             var settings = AppSettingsStore.Load();
             var handheld = RadioHandheld.IsChecked == true;
-            var modeChanged = settings.KioskMode != handheld;
+            // A abertura automática segue o AutoRestart (instalação nova: KioskMode=true, AutoRestart=false).
+            var modeChanged = settings.AutoRestart != handheld || settings.KioskMode != handheld;
             settings.KioskMode = handheld;
             settings.AutoRestart = handheld;
             settings.ModeChosen = true;

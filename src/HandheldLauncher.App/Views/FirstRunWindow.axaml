@@ -61,6 +61,8 @@
             <TextBlock Text="Como você vai usar?" Classes="label" />
             <RadioButton x:Name="RadioHandheld" GroupName="FirstRunMode" Content="No portátil (tela cheia, abre com o Windows)" />
             <RadioButton x:Name="RadioDesktop" GroupName="FirstRunMode" Content="No PC (janela comum, sem abrir sozinho)" />
+            <TextBlock Classes="subtle" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap"
+                       Text="Trocar o modo vale na próxima abertura do launcher." />
 
             <TextBlock Text="Estilo do Quick Settings" Classes="label" Margin="0,8,0,0" />
             <ComboBox x:Name="ComboQsStyle" HorizontalAlignment="Stretch" Height="36" SelectedIndex="0">

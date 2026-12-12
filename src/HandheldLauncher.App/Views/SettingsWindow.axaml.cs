@@ -223,7 +223,7 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
                 case GamepadAction.MoveLeft: _freezeAcceptFocused = false; break;
                 case GamepadAction.MoveRight: _freezeAcceptFocused = true; break;
                 case GamepadAction.Confirm:
-                    if (_freezeAcceptFocused) OnFreezeAcceptClick(null, new RoutedEventArgs());
+                    if (_freezeAcceptFocused || BtnFreezeAccept.IsFocused) OnFreezeAcceptClick(null, new RoutedEventArgs());
                     else OnFreezeCancelClick(null, new RoutedEventArgs());
                     _freezeAcceptFocused = false;
                     FocusActiveContent();
@@ -914,6 +914,7 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
     /// <summary>Devolve o foco ao item de conteúdo atual depois do aviso.</summary>
     private void FocusActiveContent()
     {
+        if (_focusZone != FocusZone.Content) { FocusActiveTab(); return; }
         var content = GetContentFocusables();
         if (_contentIndex >= 0 && _contentIndex < content.Count) FocusControl(content[_contentIndex]);
     }

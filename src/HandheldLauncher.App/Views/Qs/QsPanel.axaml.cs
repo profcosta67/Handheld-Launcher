@@ -395,6 +395,7 @@ public partial class QsPanel : UserControl
 
     private void SelectTab(int index, bool focusContent)
     {
+        var previousTab = _tab;
         _tab = ((index % TabGroups.Length) + TabGroups.Length) % TabGroups.Length;
         for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
         for (var g = 0; g < _cards.Count; g++)
@@ -404,7 +405,10 @@ public partial class QsPanel : UserControl
         _subIndex = 0;
         if (IsListStyle)
         {
-            // Lista/Resumo: LB/RB pulam de seção; a rolagem acompanha o cartão focado.
+            // Lista/Resumo: LB/RB pulam de seção (seção sem cartão visível é saltada); a rolagem acompanha o foco.
+            var step = index < previousTab ? -1 : 1;
+            for (var tries = 0; tries < TabGroups.Length && !TabGroups[_tab].Any(g => _cards[g].IsVisible); tries++)
+                _tab = ((_tab + step) % TabGroups.Length + TabGroups.Length) % TabGroups.Length;
             if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
                 _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
             if (!focusContent) QsScroll.Offset = new Avalonia.Vector(0, 0);
@@ -438,7 +442,7 @@ public partial class QsPanel : UserControl
     }
 
     /// <summary>Resumo: FPS, watts, temperatura e bateria (atualiza junto com o FPS do cabeçalho).</summary>
-    private void RefreshSummary()
+    public void RefreshSummary()
     {
         if (_style != 2) return;
         TxtSumFps.Text = string.IsNullOrEmpty(TxtHeaderFps.Text) ? "—" : TxtHeaderFps.Text;

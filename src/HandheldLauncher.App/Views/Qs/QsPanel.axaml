@@ -220,7 +220,7 @@
           <Border x:Name="SummaryStrip" IsVisible="False" Classes="qsGroup qsCard" Padding="10,8">
             <UniformGrid Rows="1">
               <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumFps" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="FPS" /></StackPanel>
-              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumWatts" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="Energia" /></StackPanel>
+              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumWatts" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="TDP" /></StackPanel>
               <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumTemp" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="Processador" /></StackPanel>
               <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumBattery" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="Bateria" /></StackPanel>
             </UniformGrid>

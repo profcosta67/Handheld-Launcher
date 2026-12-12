@@ -636,6 +636,7 @@ public partial class OverlayWindow
         var insightGame = HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId;
         var insight = insightGame is null ? null : HandheldLauncher.App.Platform.GameEnergyCache.Get(insightGame)?.Insight;
         NewQsPanel.SetInsight(insight?.Text, insight?.TargetFps, insight?.SuggestedAction);
+        NewQsPanel.RefreshSummary();   // Resumo já abre com bateria e TDP atuais
     }
 
     /// <summary>
