@@ -68,7 +68,7 @@
             <ComboBox x:Name="ComboQsStyle" HorizontalAlignment="Stretch" Height="36" SelectedIndex="0">
               <ComboBoxItem Content="Abas (Desempenho, Gráficos, Tela)" />
               <ComboBoxItem Content="Lista (tudo numa coluna, por seção)" />
-              <ComboBoxItem Content="Resumo (FPS, energia, temperatura e bateria no topo)" />
+              <ComboBoxItem Content="Resumo (FPS, TDP, temperatura e bateria no topo)" />
             </ComboBox>
 
             <CheckBox x:Name="CheckSounds" Content="Sons ao navegar" Margin="0,8,0,0" />

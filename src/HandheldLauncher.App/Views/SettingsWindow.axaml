@@ -224,7 +224,7 @@
                 <ComboBox SelectedIndex="{Binding QsStyleIndex}" HorizontalAlignment="Stretch" Height="36">
                   <ComboBoxItem Content="Abas (Desempenho, Gráficos, Tela)" />
                   <ComboBoxItem Content="Lista (tudo numa coluna, por seção)" />
-                  <ComboBoxItem Content="Resumo (FPS, energia, temperatura e bateria no topo)" />
+                  <ComboBoxItem Content="Resumo (FPS, TDP, temperatura e bateria no topo)" />
                 </ComboBox>
                 <CheckBox IsChecked="{Binding ShowFirstRunAgain}" Content="Mostrar o assistente de boas-vindas na próxima abertura" Margin="0,4,0,0" />
                 <TextBlock Text="Layout da Biblioteca" Classes="label"/>
