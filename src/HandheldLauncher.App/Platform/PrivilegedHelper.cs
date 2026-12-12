@@ -61,20 +61,35 @@ internal static class PrivilegedHelper
         using var stop = new CancellationTokenSource();
         if (parentPid > 0) WatchParent(parentPid, stop);
 
-        try
+        // A primeira instância exige ser a primeira com esse nome: se outro programa já criou o pipe,
+        // o ajudante não entra nele (ficaria com a ACL de quem o criou).
+        NamedPipeServerStream? next;
+        try { next = CreateServer(first: true); }
+        catch (Exception ex) { DebugLog.Write($"[AJUDANTE] O pipe já existe ou não pôde ser criado ({ex.GetType().Name}: {ex.Message}); saindo."); return 1; }
+
+        while (!stop.IsCancellationRequested)
         {
-            while (!stop.IsCancellationRequested)
+            var server = next;
+            next = null;
+            try
             {
-                var server = CreateServer();
-                try
-                {
-                    server.WaitForConnectionAsync(stop.Token).GetAwaiter().GetResult();
-                }
-                catch (OperationCanceledException) { server.Dispose(); break; }
-                _ = Task.Run(() => Serve(server));
+                server ??= CreateServer(first: false);
             }
+            catch (Exception ex)
+            {
+                // todas as instâncias ocupadas (ou falha passageira): espera e tenta de novo, nunca sai por isso
+                DebugLog.Write($"[AJUDANTE] Sem instância livre do pipe ({ex.GetType().Name}); tentando de novo.");
+                try { Task.Delay(500, stop.Token).GetAwaiter().GetResult(); } catch (OperationCanceledException) { break; }
+                continue;
+            }
+            try
+            {
+                server.WaitForConnectionAsync(stop.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException) { server.Dispose(); break; }
+            catch (Exception ex) { server.Dispose(); DebugLog.Write($"[AJUDANTE] Conexão recusada: {ex.GetType().Name}: {ex.Message}"); continue; }
+            _ = Task.Run(() => ServeAsync(server));
         }
-        catch (Exception ex) { DebugLog.Write($"[AJUDANTE] Erro no pipe: {ex.GetType().Name}: {ex.Message}"); return 1; }
         lock (HardwareSync)
         {
             try { _fan?.Dispose(); } catch { }   // devolve a curva original da ventoinha, como o launcher fazia
@@ -98,34 +113,53 @@ internal static class PrivilegedHelper
         catch { stop.Cancel(); }   // pai já não existe
     }
 
-    private static NamedPipeServerStream CreateServer()
+    private static NamedPipeServerStream CreateServer(bool first)
     {
+        // Dono: o padrão do token elevado (Administradores). O usuário só lê/escreve — não muda a ACL.
         var security = new PipeSecurity();
         using var me = WindowsIdentity.GetCurrent();
         var user = me.User!;
-        security.SetOwner(user);
         security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return NamedPipeServerStreamAcl.Create(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous, 1024, 1024, security);
+            PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None), 1024, 1024, security);
     }
 
-    private static void Serve(NamedPipeServerStream server)
+    private static async Task ServeAsync(NamedPipeServerStream server)
     {
         using (server)
         {
             try
             {
-                using var reader = new StreamReader(server, Encoding.UTF8, false, 1024, leaveOpen: true);
-                using var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-                var line = reader.ReadLine();
-                if (line is null || line.Length > 200) return;
-                writer.WriteLine(Handle(line));
+                // pedido curto, com prazo: quem conecta e fica calado não segura uma instância do pipe
+                using var cts = new CancellationTokenSource(2000);
+                var line = await ReadBoundedLineAsync(server, 256, cts.Token);
+                if (line is null) return;
+                var reply = Encoding.UTF8.GetBytes(Handle(line) + "\n");
+                await server.WriteAsync(reply, CancellationToken.None);
+                await server.FlushAsync();
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex) { DebugLog.Write($"[AJUDANTE] Conexão falhou: {ex.GetType().Name}: {ex.Message}"); }
         }
+    }
+
+    /// <summary>Lê até '\n' sem passar de <paramref name="max"/> bytes. Null se a linha for longa demais ou a conexão fechar.</summary>
+    internal static async Task<string?> ReadBoundedLineAsync(Stream stream, int max, CancellationToken token)
+    {
+        var buffer = new byte[max];
+        var count = 0;
+        while (count < max)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(count, max - count), token);
+            if (n == 0) return null;
+            var end = Array.IndexOf(buffer, (byte)'\n', count, n);
+            count += n;
+            if (end >= 0) return Encoding.UTF8.GetString(buffer, 0, end).TrimEnd('\r');
+        }
+        return null;
     }
 
     /// <summary>Executa um pedido. Resposta: "ok [dado]" ou "err motivo".</summary>
@@ -285,25 +319,45 @@ internal static class PrivilegedHelperClient
         return float.TryParse(reply.AsSpan(3), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 
-    /// <summary>Um pedido por conexão. Depois de 3 falhas seguidas, descansa 30 s antes de tentar de novo.</summary>
+    /// <summary>
+    /// Um pedido por conexão. Null = ajudante fora do ar (não conectou ou não é o nosso): o chamador
+    /// faz sozinho. Depois de enviado, sem resposta no prazo vira "err prazo" — sem cair no caminho
+    /// local, para o pedido atrasado do ajudante não atropelar um mais novo.
+    /// Depois de 3 falhas de conexão seguidas, descansa 30 s antes de tentar de novo.
+    /// </summary>
     private static string? Send(string request, int timeoutMs)
     {
         if (Environment.TickCount64 < Interlocked.Read(ref _downUntil)) return null;
+        NamedPipeClientStream? pipe = null;
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PrivilegedHelper.PipeName, PipeDirection.InOut, PipeOptions.None);
-            pipe.Connect(500);
+            pipe = new NamedPipeClientStream(".", PrivilegedHelper.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try { pipe.Connect(500); }
+            catch (Exception ex) { NoteFailure($"sem conexão: {ex.GetType().Name}"); return null; }
             if (!IsOurHelper(pipe)) { NoteFailure("servidor do pipe não é o ajudante do launcher"); return null; }
-            pipe.ReadTimeout = timeoutMs;
-            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
-            using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true);
-            writer.WriteLine(request);
-            var task = reader.ReadLineAsync();
-            if (!task.Wait(timeoutMs)) { NoteFailure($"sem resposta em {timeoutMs} ms para '{request}'"); return null; }
             Interlocked.Exchange(ref _failuresInRow, 0);
-            return task.Result;
+
+            using var cts = new CancellationTokenSource(timeoutMs);
+            try
+            {
+                var bytes = Encoding.UTF8.GetBytes(request + "\n");
+                pipe.WriteAsync(bytes, cts.Token).AsTask().GetAwaiter().GetResult();
+                pipe.Flush();
+                var reply = PrivilegedHelper.ReadBoundedLineAsync(pipe, 512, cts.Token).GetAwaiter().GetResult();
+                return reply ?? "err sem resposta";
+            }
+            catch (OperationCanceledException)
+            {
+                DebugLog.Write($"[AJUDANTE] Sem resposta em {timeoutMs} ms para '{request}'.");
+                return "err prazo";
+            }
         }
-        catch (Exception ex) { NoteFailure($"{ex.GetType().Name}: {ex.Message}"); return null; }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[AJUDANTE] Pedido '{request}' falhou: {ex.GetType().Name}: {ex.Message}");
+            return "err falha";
+        }
+        finally { pipe?.Dispose(); }
     }
 
     /// <summary>O servidor do pipe tem de ser este mesmo HandheldLauncher.exe (evita outro programa se passar pelo ajudante).</summary>
