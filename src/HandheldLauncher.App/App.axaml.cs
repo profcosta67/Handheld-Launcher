@@ -119,6 +119,8 @@ public partial class App : Application
             if (OperatingSystem.IsWindows())
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
+                    // 0.31: o Adrenalin que abre junto com o Windows/launcher fica minimizado (3 min de vigia).
+                    AdrenalinHost.StartWindowGuard(TimeSpan.FromMinutes(3), "abertura do launcher");
                     if (AmdGraphics.Available)
                         FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
                             ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd

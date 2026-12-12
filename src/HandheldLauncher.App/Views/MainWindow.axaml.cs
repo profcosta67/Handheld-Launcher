@@ -761,6 +761,7 @@ public partial class MainWindow : Window
                 {
                     try { _healthPopup?.Close(); } catch (Exception swallowedEx) { DebugLog.Swallowed(swallowedEx); }
                     DebugLog.Write($"[JOGO] '{vm.LaunchingGameTitle}' abriu — minimizando launcher + popup.");
+                    if (OperatingSystem.IsWindows()) HandheldLauncher.App.Platform.AdrenalinHost.StartWindowGuard(TimeSpan.FromSeconds(60), "jogo abriu");
                     if (IsVisible) MinimizeToTray();
                     ShowLaunchPopup(vm.LaunchingGameTitle, vm.LaunchingGameIconPath);
                 }
