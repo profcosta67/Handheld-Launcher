@@ -3,6 +3,9 @@
 Mais recente primeiro. Cada versão tem notas completas em [`release-notes/`](release-notes/).
 Betas não entram aqui: o que eles trazem aparece na versão estável que os junta.
 
+## [0.30.0] — 2026-12-12
+Geração de quadros no launcher (AMD AFMF ou Lossless sem janela, nunca duas), gráficos AMD no Quick Settings (RSR, FSR 4.1, Anti-Lag, Nitidez, Chill) com regras de conflito, FG no HUD, Quick Settings novo em abas com brilho/volume/captura fixos, ícones e seletor segmentado, Travar FPS separado do modo inteligente, modo inteligente integrado à receita, jogo reconhecido quando o launcher reinicia e resoluções da tela em uso. [Notas](release-notes/0.30.0.md)
+
 ## [0.29.0] — 2026-12-11
 Receitas por jogo (TDP, meta, ventoinha, tela, cor, plano de energia e HUD aplicados ao abrir e desfeitos ao fechar; respeitam o dock), janela de atualização com Atualizar agora / Mais tarde e anel de progresso, busca de versão sem o limite da API do GitHub, limpeza de cache do launcher e log trocado por idade. [Notas](release-notes/0.29.0.md)
 
