@@ -206,6 +206,14 @@
                          Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" MinWidth="40" TextAlignment="Right" />
             </Grid>
           </Border>
+  <Border x:Name="CaptureCard" Classes="qsGroup qsCard" Padding="10,6">
+            <StackPanel Spacing="0">
+              <UniformGrid Rows="1">
+                <Button x:Name="BtnPrint" Content="📷 Print" Classes="pill" Click="OnPrintClick" HorizontalAlignment="Stretch" Margin="0,0,3,0" />
+                <Button x:Name="BtnRecord" Content="🎥 Gravar" Classes="pill" Click="OnRecordClick" HorizontalAlignment="Stretch" Margin="3,0,0,0" />
+              </UniformGrid>
+            </StackPanel>
+          </Border>
       </StackPanel>
 
       <!-- abas (LB / RB) -->
@@ -219,9 +227,6 @@
           </Button>
           <Button x:Name="TabScreen" Classes="qsTab" Tag="2" Click="OnTabClick">
             <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M4 4 H20 A2 2 0 0 1 22 6 V15 A2 2 0 0 1 20 17 H4 A2 2 0 0 1 2 15 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 17 V21" /><TextBlock Text="Tela" /></StackPanel>
-          </Button>
-          <Button x:Name="TabSystem" Classes="qsTab" Tag="3" Click="OnTabClick">
-            <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M12 9 A3 3 0 1 1 12 15 A3 3 0 1 1 12 9 Z M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9" /><TextBlock Text="Sistema" /></StackPanel>
           </Button>
         </UniformGrid>
       </Border>
@@ -237,7 +242,16 @@
                        TextWrapping="Wrap" Text="Modo padrão: o TDP não aplica. Reinicia como administrador." />
           </Border>
 
-          <!-- Desempenho -->
+          <!-- Desempenho: receita, TDP, limite de FPS, plano de energia, ventoinha -->
+          <Border x:Name="RecipeCard" Classes="qsGroup qsCard" Padding="16,10">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Receita do jogo" Classes="qsGroupTitle" />
+              <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtRecipeStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
+            </StackPanel>
+          </Border>
           <Border x:Name="TdpCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -267,16 +281,35 @@
                 </Grid>
                 <StackPanel x:Name="SmartFpsHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,2,0,0" />
               </StackPanel>
-              <!-- 0.30: limite de FPS separado do modo inteligente (vale com qualquer TDP). -->
-              <StackPanel x:Name="FpsLimitCard" Spacing="5" Margin="0,10,0,0">
-                <TextBlock x:Name="TxtFpsLimitTitle" Text="Limite de FPS" Classes="qsGroupTitle" Margin="0,0,0,4"
-                           TextTrimming="CharacterEllipsis" />
-                <StackPanel x:Name="FpsLimitHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
-              </StackPanel>
               <TextBlock x:Name="TxtTdpHint" Text="" FontSize="{DynamicResource TextMicro}"
                          Foreground="{StaticResource TextSecondaryBrush}"
                          HorizontalAlignment="Center" TextAlignment="Center"
                          TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+          <!-- 0.30: limite de FPS — cartão próprio: liga/desliga e, ligado, a barra (vale com qualquer TDP). -->
+          <Border x:Name="FpsLimitBox" Classes="qsGroup qsCard">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" x:Name="TxtFpsLimitTitle" Text="Limite de FPS" Classes="qsGroupTitle" Margin="0"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" x:Name="BtnFpsLimitToggle" Content="Desligado" Classes="pill" MinWidth="96" Click="OnFpsLimitToggleClick" />
+              </Grid>
+              <Grid x:Name="FpsLimitSliderRow" ColumnDefinitions="*,Auto" IsVisible="False">
+                <Slider Grid.Column="0" x:Name="FpsLimitSlider" Minimum="20" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" x:Name="TxtFpsLimitValue" Text="30 FPS" FontSize="{DynamicResource TextBodyLarge}" FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" MinWidth="74" TextAlignment="Right" />
+              </Grid>
+              <StackPanel x:Name="FpsLimitHost" IsVisible="False" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="PowerPlanCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Plano de energia (Windows)" Classes="qsGroupTitle" />
+              <WrapPanel x:Name="PowerPlanHost" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtPowerPlanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
             </StackPanel>
           </Border>
 
@@ -349,36 +382,8 @@
             </StackPanel>
           </Border>
 
-          <!-- Sistema -->
-          <Border x:Name="PowerPlanCard" Classes="qsGroup qsCard">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Plano de energia (Windows)" Classes="qsGroupTitle" />
-              <WrapPanel x:Name="PowerPlanHost" HorizontalAlignment="Center" />
-              <TextBlock x:Name="TxtPowerPlanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
 
-          <Border x:Name="CaptureCard" Classes="qsGroup qsCard">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Captura" Classes="qsGroupTitle" />
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                <Button x:Name="BtnPrint" Content="📷 Print" Classes="pill" Click="OnPrintClick" />
-                <Button x:Name="BtnRecord" Content="🎥 Gravar" Classes="pill" Click="OnRecordClick" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
 
-          <Border x:Name="RecipeCard" Classes="qsGroup qsCard">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Receita do jogo" Classes="qsGroupTitle" />
-              <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
-              <TextBlock x:Name="TxtRecipeStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
 
         </StackPanel>
       </ScrollViewer>

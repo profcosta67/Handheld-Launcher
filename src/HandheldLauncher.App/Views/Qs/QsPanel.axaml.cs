@@ -179,8 +179,24 @@ public partial class QsPanel : UserControl
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
         _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
+        _cards.Add(FpsLimitBox);  // 0.30: grupo 12 (limite de FPS, aba Desempenho)
+        _fpsLimitNav.Add(BtnFpsLimitToggle);
+        FpsLimitSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Slider.ValueProperty) return;
+            TxtFpsLimitValue.Text = $"{(int)Math.Round(FpsLimitSlider.Value)} FPS";
+            if (_suppressEvents) return;
+            _fpsLimitDebounce.Stop();
+            _fpsLimitDebounce.Start();
+        };
+        _fpsLimitDebounce.Tick += (_, _) =>
+        {
+            _fpsLimitDebounce.Stop();
+            var v = (int)Math.Round(FpsLimitSlider.Value / 5.0) * 5;
+            if (v != CurrentFpsLimit()) SetFpsLimit(v);
+        };
 
-        _tabButtons.AddRange(new[] { TabPerf, TabGfx, TabScreen, TabSystem });
+        _tabButtons.AddRange(new[] { TabPerf, TabGfx, TabScreen });
         VolumeSlider.PropertyChanged += (_, e) =>
         {
             if (e.Property != Slider.ValueProperty) return;
@@ -355,8 +371,10 @@ public partial class QsPanel : UserControl
     private int _tab;
     private readonly List<Button> _tabButtons = new();
     /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
-    private static readonly int[][] TabGroups = { new[] { 4, 3 }, new[] { 6, 7 }, new[] { 1, 2, 5 }, new[] { 9, 8, 10 } };
-    private const int VolumeGroup = 11;
+    /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
+    private static readonly int[][] TabGroups = { new[] { 10, 4, 12, 9, 3 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
+    private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
+    private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
 
     private void OnTabClick(object? sender, RoutedEventArgs e)
     {
@@ -369,12 +387,12 @@ public partial class QsPanel : UserControl
         for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
         var visible = new HashSet<int>(TabGroups[_tab]);
         for (var g = 0; g < _cards.Count; g++)
-            if (g != 0 && g != VolumeGroup) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
+            if (!IsFixedGroup(g)) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
         ElevationWarning.IsVisible = _tab == 0 && _elevationWarningWanted;
         QsScroll.Offset = new Avalonia.Vector(0, 0);
         _subOpen = false;
         _subIndex = 0;
-        if (focusContent || (_focusGroup != 0 && _focusGroup != VolumeGroup && _focusGroup != _cards.Count))
+        if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
             _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
         RefreshFocusVisual();
     }
@@ -387,7 +405,7 @@ public partial class QsPanel : UserControl
     /// <summary>Ordem do D-pad: brilho, volume, cartões da aba, Fechar.</summary>
     private List<int> NavOrder()
     {
-        var order = new List<int> { 0, VolumeGroup };
+        var order = new List<int> { 0, VolumeGroup, CaptureGroup };
         order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
         order.Add(_cards.Count);
         return order;
@@ -579,9 +597,21 @@ public partial class QsPanel : UserControl
         var limit = CurrentFpsLimit();
         TxtFpsLimitTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
             ? $"Limite de FPS em {_runningGameTitle}"
-            : "Limite de FPS padrão") + (limit > 0 ? $" · {limit}" : " · livre");
+            : "Limite de FPS padrão");
         foreach (var chip in _fpsLimitButtons)
             chip.Classes.Set("active", Equals(chip.Tag, $"limit:{limit}"));
+        // 12/12: cartão próprio — botão liga/desliga e, ligado, a barra.
+        BtnFpsLimitToggle.Content = limit > 0 ? "Ligado" : "Desligado";
+        BtnFpsLimitToggle.Classes.Set("active", limit > 0);
+        FpsLimitSliderRow.IsVisible = limit > 0;
+        if (limit > 0)
+        {
+            _lastFpsLimit = limit;
+            _suppressEvents = true;
+            FpsLimitSlider.Value = Math.Clamp(limit, (int)FpsLimitSlider.Minimum, (int)FpsLimitSlider.Maximum);
+            TxtFpsLimitValue.Text = $"{(int)FpsLimitSlider.Value} FPS";
+            _suppressEvents = false;
+        }
 
         // Navegação do cartão (D-pad): modos/inteligente, metas (com o inteligente) e o limite.
         _smartNavigationButtons.Clear();
@@ -591,10 +621,21 @@ public partial class QsPanel : UserControl
             _smartNavigationButtons.AddRange(_smartFpsButtons);
         }
         else _smartNavigationButtons.AddRange(_tdpButtons);
-        _smartNavigationButtons.AddRange(_fpsLimitButtons);
     }
 
     private readonly List<Button> _fpsLimitButtons = new();
+    private readonly List<Button> _fpsLimitNav = new();
+    private readonly DispatcherTimer _fpsLimitDebounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private int _lastFpsLimit = 30;
+
+    private void OnFpsLimitToggleClick(object? sender, RoutedEventArgs e) => ToggleFpsLimitCard();
+
+    /// <summary>Liga (com o último valor, 30 da primeira vez) ou desliga o limite de FPS.</summary>
+    private void ToggleFpsLimitCard()
+    {
+        _fpsLimitDebounce.Stop();
+        SetFpsLimit(CurrentFpsLimit() > 0 ? 0 : _lastFpsLimit);
+    }
     private static readonly int[] SmartTargetPresets = { 30, 40, 60, 120 };
 
     /// <summary>Limite que vale agora: o do jogo aberto, senão o padrão (0 = livre).</summary>
@@ -1236,6 +1277,12 @@ public partial class QsPanel : UserControl
                 VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + (dir * 5), 0, 100);
             return;
         }
+        // Limite de FPS ligado: ←/→ mexem na barra direto (A liga/desliga).
+        if (_focusGroup == FpsLimitGroup && FpsLimitSliderRow.IsVisible)
+        {
+            FpsLimitSlider.Value = Math.Clamp(FpsLimitSlider.Value + (dir * 5), FpsLimitSlider.Minimum, FpsLimitSlider.Maximum);
+            return;
+        }
 
         _subIndex = Math.Clamp(_subIndex + dir, 0, items.Count - 1);
         RefreshFocusVisual();
@@ -1269,6 +1316,7 @@ public partial class QsPanel : UserControl
         8 => _captureButtons,
         9 => _powerPlanButtons,
         10 => _recipeButtons,
+        12 => _fpsLimitNav,
         _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
@@ -1321,6 +1369,9 @@ public partial class QsPanel : UserControl
                 break;
             case 10:
                 RequestSaveRecipe();
+                break;
+            case 12:
+                ToggleFpsLimitCard();
                 break;
         }
     }
