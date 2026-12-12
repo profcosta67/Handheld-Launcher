@@ -303,7 +303,9 @@ private void SetAddButtonFocused(bool focused)
         }
 
         // 24/11: janela do próprio processo que o launcher abriu (ports e atalhos diretos)
-        if (!found && ownExe is not null && DataContext is MainViewModel pidVm && pidVm.LaunchedProcessId is var launchedPid && launchedPid > 0)
+        // 0.30: ou do jogo adotado (já estava aberto quando o launcher abriu) — pelo pid que foi achado.
+        if (!found && DataContext is MainViewModel pidVm
+            && (ownExe is not null && pidVm.LaunchedProcessId > 0 ? pidVm.LaunchedProcessId : pidVm.AdoptedProcessId) is var launchedPid && launchedPid > 0)
         {
             foreach (var w in windows)
             {

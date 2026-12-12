@@ -173,6 +173,7 @@ internal static class AdrenalinHost
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     private const uint GW_OWNER = 4;
@@ -198,7 +199,7 @@ internal static class AdrenalinHost
                 {
                     if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, GW_OWNER) == IntPtr.Zero
                         && GetWindowThreadProcessId(h, out var pid) != 0 && pids.Contains(pid))
-                    { ShowWindow(h, SW_MINIMIZE); n++; }
+                    { ShowWindowAsync(h, SW_MINIMIZE); n++; }
                     return true;
                 }, IntPtr.Zero);
                 if (n > 0 && doneAt == 0)

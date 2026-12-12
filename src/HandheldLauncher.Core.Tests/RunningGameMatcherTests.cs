@@ -52,4 +52,15 @@ public class RunningGameMatcherTests
         var inner = G("inner", dir: @"D:\Lib\Pack\Inner", src: GameSource.Steam);
         Assert.Equal("inner", RunningGameMatcher.Match(new[] { outer, inner }, new[] { @"D:\Lib\Pack\Inner\bin\game.exe" })?.Id);
     }
+    [Fact]
+    public void EmulatorEntryWithArgumentsAndToolsAreNotAdopted()
+    {
+        var retro = new GameEntry { Id = "ps2", Title = "ps2", ExecutablePath = @"C:\Emu\PCSX2\pcsx2-qt.exe", LaunchArguments = "game.iso" };
+        Assert.Null(RunningGameMatcher.Match(new[] { retro }, new[] { @"C:\Emu\PCSX2\pcsx2-qt.exe" }));
+        var ls = G("ls", dir: @"D:\SteamLibrary\steamapps\common\Lossless Scaling", src: GameSource.Steam);
+        var dg = G("dg", dir: @"D:\SteamLibrary\steamapps\common\Days Gone", src: GameSource.Steam);
+        var m = RunningGameMatcher.Match(new[] { ls, dg }, new[] { (@"D:\SteamLibrary\steamapps\common\Lossless Scaling\LosslessScaling.exe", 10), (@"D:\SteamLibrary\steamapps\common\Days Gone\DaysGone.exe", 20) });
+        Assert.Equal("dg", m?.Game.Id);
+        Assert.Equal(20, m?.Pid);
+    }
 }

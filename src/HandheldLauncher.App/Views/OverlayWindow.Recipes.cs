@@ -192,6 +192,9 @@ public partial class OverlayWindow
     public bool LastRecipeSkippedDisplay { get; private set; }
 
     /// <summary>Jogo abrindo: aplica a receita dele (se houver). Devolve o relatório, ou null sem receita.</summary>
+    /// <summary>0.30: jogo da receita que ficou aplicada (diário no disco), ou null.</summary>
+    public string? PendingRecipeGameId() { try { return Recipes.Pending()?.GameId; } catch { return null; } }
+
     public RecipeReport? ApplyRecipeFor(string gameId, string title)
     {
         try

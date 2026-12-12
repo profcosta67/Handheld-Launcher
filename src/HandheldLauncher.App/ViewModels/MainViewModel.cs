@@ -730,7 +730,7 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     public string ClockText { get => _clockText; set => SetField(ref _clockText, value); }
 
     private GameEntry? _runningGame;
-    public GameEntry? RunningGame { get => _runningGame; private set => SetField(ref _runningGame, value); }
+    public GameEntry? RunningGame { get => _runningGame; private set { if (value is null) AdoptedProcessId = 0; SetField(ref _runningGame, value); } }
 
     private bool _isLaunching;
     public bool IsLaunching { get => _isLaunching; private set => SetField(ref _isLaunching, value); }
@@ -1192,9 +1192,13 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     /// receita continua valendo e, quando o jogo fechar (vigia de janela), tudo é desfeito.
     /// Chamar na thread da tela.
     /// </summary>
-    public bool AdoptRunningGame(GameEntry game)
+    /// <summary>0.30: pid do jogo adotado (aberto antes do launcher). 0 = nenhum.</summary>
+    public int AdoptedProcessId { get; private set; }
+
+    public bool AdoptRunningGame(GameEntry game, int pid)
     {
         if (RunningGame is not null || IsLaunching) return false;
+        AdoptedProcessId = pid;
         DebugLog.Write($"[JOGO] '{game.Title}' já estava aberto quando o launcher abriu — adotado (TDP, receita e fim do jogo como se o launcher o tivesse aberto).");
         LaunchedProcessExitedEarly = true;   // sem processo próprio: o vigia de janela decide quando fechou
         RunningGame = game;

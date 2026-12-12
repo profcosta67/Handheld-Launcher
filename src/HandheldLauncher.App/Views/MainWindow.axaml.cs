@@ -568,11 +568,16 @@ public partial class MainWindow : Window
                 // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
                 // 0.30: jogo da biblioteca já aberto (o launcher reiniciou no meio do jogo)? Adota antes
                 // do TDP inteligente começar (8 s) e da limpeza da receita (6 s).
-                if (OperatingSystem.IsWindows()) _ = AdoptRunningGameAsync(vm);
-                DispatcherTimer.RunOnce(() =>
+                // A limpeza da receita espera a busca terminar (senão desfaria a receita do jogo adotado).
+                var restoreAt = DateTime.UtcNow.AddSeconds(6);
+                _ = AdoptThenRestoreAsync();
+                async System.Threading.Tasks.Task AdoptThenRestoreAsync()
                 {
+                    if (OperatingSystem.IsWindows()) await AdoptRunningGameAsync(vm);
+                    var wait = restoreAt - DateTime.UtcNow;
+                    if (wait > TimeSpan.Zero) await System.Threading.Tasks.Task.Delay(wait);
                     if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
-                }, TimeSpan.FromSeconds(6));
+                }
             }
             catch (Exception ex)
             {
@@ -834,20 +839,20 @@ public partial class MainWindow : Window
             var me = Environment.ProcessId;
             var game = await System.Threading.Tasks.Task.Run(() =>
             {
-                var paths = new List<string>();
+                var paths = new List<(string, int)>();
                 foreach (var p in System.Diagnostics.Process.GetProcesses())
                     using (p)
                     {
                         try
                         {
                             if (p.Id == me || p.SessionId == 0 || p.MainWindowHandle == IntPtr.Zero) continue;
-                            if (p.MainModule?.FileName is { Length: > 0 } path) paths.Add(path);
+                            if (p.MainModule?.FileName is { Length: > 0 } path) paths.Add((path, p.Id));
                         }
                         catch { }
                     }
                 return HandheldLauncher.Core.Services.RunningGameMatcher.Match(games, paths);
             });
-            if (game is not null) vm.AdoptRunningGame(game);
+            if (game is { } m) vm.AdoptRunningGame(m.Game, m.Pid);
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
