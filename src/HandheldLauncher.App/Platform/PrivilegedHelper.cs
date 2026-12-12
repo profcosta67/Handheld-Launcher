@@ -64,7 +64,7 @@ internal static class PrivilegedHelper
         // A primeira instância exige ser a primeira com esse nome: se outro programa já criou o pipe,
         // o ajudante não entra nele (ficaria com a ACL de quem o criou).
         NamedPipeServerStream? next;
-        try { next = CreateServer(first: true); }
+        try { next = CreateServer(first: true); Interlocked.Increment(ref _liveInstances); }
         catch (Exception ex) { DebugLog.Write($"[AJUDANTE] O pipe já existe ou não pôde ser criado ({ex.GetType().Name}: {ex.Message}); saindo."); return 1; }
 
         while (!stop.IsCancellationRequested)
@@ -73,7 +73,12 @@ internal static class PrivilegedHelper
             next = null;
             try
             {
-                server ??= CreateServer(first: false);
+                // sem nenhuma instância viva o nome some: a próxima volta a exigir ser a primeira
+                if (server is null)
+                {
+                    server = CreateServer(first: Volatile.Read(ref _liveInstances) == 0);
+                    Interlocked.Increment(ref _liveInstances);
+                }
             }
             catch (Exception ex)
             {
@@ -86,9 +91,13 @@ internal static class PrivilegedHelper
             {
                 server.WaitForConnectionAsync(stop.Token).GetAwaiter().GetResult();
             }
-            catch (OperationCanceledException) { server.Dispose(); break; }
-            catch (Exception ex) { server.Dispose(); DebugLog.Write($"[AJUDANTE] Conexão recusada: {ex.GetType().Name}: {ex.Message}"); continue; }
-            _ = Task.Run(() => ServeAsync(server));
+            catch (OperationCanceledException) { server.Dispose(); Interlocked.Decrement(ref _liveInstances); break; }
+            catch (Exception ex) { server.Dispose(); Interlocked.Decrement(ref _liveInstances); DebugLog.Write($"[AJUDANTE] Conexão recusada: {ex.GetType().Name}: {ex.Message}"); continue; }
+            _ = Task.Run(async () =>
+            {
+                try { await ServeAsync(server); }
+                finally { Interlocked.Decrement(ref _liveInstances); }
+            });
         }
         lock (HardwareSync)
         {
@@ -112,6 +121,8 @@ internal static class PrivilegedHelper
         }
         catch { stop.Cancel(); }   // pai já não existe
     }
+
+    private static int _liveInstances;
 
     private static NamedPipeServerStream CreateServer(bool first)
     {
@@ -343,12 +354,22 @@ internal static class PrivilegedHelperClient
                 var bytes = Encoding.UTF8.GetBytes(request + "\n");
                 pipe.WriteAsync(bytes, cts.Token).AsTask().GetAwaiter().GetResult();
                 pipe.Flush();
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException)
+            {
+                NoteFailure($"pedido não entregue: {ex.GetType().Name}");   // nem chegou: o chamador faz sozinho
+                return null;
+            }
+            try
+            {
                 var reply = PrivilegedHelper.ReadBoundedLineAsync(pipe, 512, cts.Token).GetAwaiter().GetResult();
+                Interlocked.Exchange(ref _hangsInRow, 0);
                 return reply ?? "err sem resposta";
             }
             catch (OperationCanceledException)
             {
                 DebugLog.Write($"[AJUDANTE] Sem resposta em {timeoutMs} ms para '{request}'.");
+                NoteHang();
                 return "err prazo";
             }
         }
@@ -379,6 +400,19 @@ internal static class PrivilegedHelperClient
             finally { CloseHandle(h); }
         }
         catch { return false; }
+    }
+
+    private static int _hangsInRow;
+
+    /// <summary>Ajudante travado (3 pedidos seguidos sem resposta): encerra o que o launcher abriu, descansa 30 s e reabre.</summary>
+    private static void NoteHang()
+    {
+        if (Interlocked.Increment(ref _hangsInRow) < 3) return;
+        Interlocked.Exchange(ref _hangsInRow, 0);
+        DebugLog.Write("[AJUDANTE] 3 pedidos seguidos sem resposta — reiniciando o ajudante; enquanto isso o launcher faz sozinho.");
+        Interlocked.Exchange(ref _downUntil, Environment.TickCount64 + 30_000);
+        try { if (_started is { HasExited: false } p) { p.Kill(); p.WaitForExit(3000); } } catch (Exception ex) { DebugLog.Swallowed(ex); }
+        StartIfNeeded();
     }
 
     private static void NoteFailure(string why)
