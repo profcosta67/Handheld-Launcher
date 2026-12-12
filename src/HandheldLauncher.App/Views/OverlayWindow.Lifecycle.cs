@@ -518,6 +518,14 @@ public partial class OverlayWindow
             _viewModel.RequestSettings();
         };
 
+        // 0.30: volume no QS novo (barra logo abaixo do brilho) e FPS no cabeçalho.
+        NewQsPanel.VolumeChanged += (_, value) => _hardwareService?.SetVolume(value);
+        NewQsPanel.FpsProvider = () =>
+        {
+            var pid = HandheldLauncher.App.Platform.GameSessionInfo.DetectedGamePid;
+            return pid > 0 && OperatingSystem.IsWindows() ? HandheldLauncher.App.Platform.EtwFrameCounter.Shared.TryGetFps(pid) : null;
+        };
+
         NewQsPanel.BrightnessChanged += (_, value) =>
         {
             _hardwareService?.SetBrightness(Math.Round((double)value));
@@ -562,6 +570,8 @@ public partial class OverlayWindow
         NewQsPanel.SetBrightness((int)Math.Round(BrightnessSlider?.Value ?? 70));
         NewQsPanel.SetScreenInfo(TxtScreenInfo?.Text ?? "—");
         NewQsPanel.SetBattery(_viewModel.BatteryStatusText);
+        if (OperatingSystem.IsWindows())
+            NewQsPanel.SetVolume(HandheldLauncher.App.Platform.VolumeMixer.TryGetMasterVolume() is { } vol ? (int)Math.Round(vol * 100) : -1);
         NewQsPanel.SetHud(_currentHudIndex);
         // 18/11: o botão de gravar precisa dizer o estado real já ao abrir o painel.
         NewQsPanel.SetRecordingVisual(OperatingSystem.IsWindows() && HandheldLauncher.App.Platform.WindowsHardwareService.IsAnyRecording);

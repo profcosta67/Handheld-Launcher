@@ -680,6 +680,30 @@ internal static class VolumeMixer
         [PreserveSig] int GetVolumeRange(out float minDb, out float maxDb, out float incrementDb);
     }
 
+    /// <summary>0.30: volume principal (0–1) do dispositivo padrão; null se não der para ler.</summary>
+    public static float? TryGetMasterVolume()
+    {
+        object? enumeratorObject = null, deviceObject = null, volumeObject = null;
+        try
+        {
+            enumeratorObject = new MMDeviceEnumeratorComObject();
+            var enumerator = (IMMDeviceEnumerator)enumeratorObject;
+            if (enumerator.GetDefaultAudioEndpoint(0, 1, out var device) < 0) return null;
+            deviceObject = device;
+            var iid = typeof(IAudioEndpointVolume).GUID;
+            if (device.Activate(ref iid, 23, IntPtr.Zero, out var activated) < 0) return null;
+            volumeObject = activated;
+            return ((IAudioEndpointVolume)volumeObject).GetMasterVolumeLevelScalar(out var level) < 0 ? null : level;
+        }
+        catch { return null; }
+        finally
+        {
+            ReleaseComObject(volumeObject);
+            ReleaseComObject(deviceObject);
+            ReleaseComObject(enumeratorObject);
+        }
+    }
+
     public static bool SetMasterVolume(float level)
     {
         object? enumeratorObject = null;

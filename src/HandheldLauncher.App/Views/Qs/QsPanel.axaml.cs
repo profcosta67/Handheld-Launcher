@@ -91,6 +91,7 @@ public partial class QsPanel : UserControl
     {
         _runningGameId = string.IsNullOrWhiteSpace(gameId) ? null : gameId;
         _runningGameTitle = title ?? "";
+        TxtHeaderTitle.Text = string.IsNullOrWhiteSpace(title) ? "Quick Settings" : title;
         RefreshRecipeCard();
     }
 
@@ -177,7 +178,25 @@ public partial class QsPanel : UserControl
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
+        _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
 
+        _tabButtons.AddRange(new[] { TabPerf, TabGfx, TabScreen, TabSystem });
+        VolumeSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Slider.ValueProperty) return;
+            var volume = (int)Math.Round(VolumeSlider.Value);
+            TxtVolume.Text = $"{volume}%";
+            if (_suppressEvents) return;
+            VolumeChanged?.Invoke(this, volume);
+        };
+        _headerTimer.Tick += (_, _) => RefreshHeaderFps();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            if (IsVisible) { RefreshHeaderFps(); _headerTimer.Start(); } else _headerTimer.Stop();
+        };
+
+        SelectTab(0, focusContent: false);
         RefreshFocusVisual();
     }
 
@@ -239,6 +258,8 @@ public partial class QsPanel : UserControl
 
             TdpSlider.Minimum = _minWatts;
             TdpSlider.Maximum = _maxWatts;
+            TxtTdpMin.Text = $"{_minWatts} W";
+            TxtTdpMax.Text = $"{_maxWatts} W";
             TdpSlider.Value = _customWatts;
             TxtTdp.Text = $"{_customWatts} W";
 
@@ -257,12 +278,13 @@ public partial class QsPanel : UserControl
         }
     }
 
-    public void HideElevationWarning() => ElevationWarning.IsVisible = false;
+    public void HideElevationWarning() { _elevationWarningWanted = false; ElevationWarning.IsVisible = false; }
 
     public void ShowElevationWarning(string message)
     {
         TxtElevationWarning.Text = message;
-        ElevationWarning.IsVisible = true;
+        _elevationWarningWanted = true;
+        ElevationWarning.IsVisible = _tab == 0;
     }
 
     public void SetScreenInfo(string text) => TxtScreenInfo.Text = text;
@@ -296,7 +318,80 @@ public partial class QsPanel : UserControl
     public void SetPowerPlanStatus(string message) => TxtPowerPlanStatus.Text = message;
 
     /// <summary>Bateria mostrada no rodapé (o painel não tem DataContext).</summary>
-    public void SetBattery(string text) => TxtBattery.Text = text;
+    public void SetBattery(string text)
+    {
+        TxtBattery.Text = text;
+        // 0.30: o ícone acompanha a carga (primeiro número do texto, ex.: "78% · 1h10").
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"(\d{1,3})\s*%");
+        if (m.Success && int.TryParse(m.Groups[1].Value, out var pct))
+            BatteryFill.Width = Math.Max(1.5, 11 * Math.Clamp(pct, 0, 100) / 100.0);
+    }
+
+    /// <summary>0.30: volume do sistema (0–100) mostrado na barra; -1 = desconhecido.</summary>
+    public void SetVolume(int percent)
+    {
+        _suppressEvents = true;
+        if (percent >= 0) VolumeSlider.Value = Math.Clamp(percent, 0, 100);
+        TxtVolume.Text = percent >= 0 ? $"{VolumeSlider.Value:0}%" : "—";
+        _suppressEvents = false;
+    }
+
+    public event EventHandler<int>? VolumeChanged;
+
+    /// <summary>0.30: FPS do jogo para o cabeçalho (null = sem leitura). Lido a cada segundo com o painel aberto.</summary>
+    public Func<double?>? FpsProvider { get; set; }
+
+    private readonly DispatcherTimer _headerTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    private void RefreshHeaderFps()
+    {
+        double? fps = null;
+        try { fps = FpsProvider?.Invoke(); } catch { }
+        TxtHeaderFps.Text = fps is { } v && v > 0 ? $"{Math.Round(v):0}" : "";
+        TxtHeaderFpsUnit.Text = fps is { } w && w > 0 ? "FPS" : "";
+    }
+
+    // ---- 0.30: abas (Desempenho, Gráficos, Tela, Sistema) ----
+    private int _tab;
+    private readonly List<Button> _tabButtons = new();
+    /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
+    private static readonly int[][] TabGroups = { new[] { 4, 3 }, new[] { 6, 7 }, new[] { 1, 2, 5 }, new[] { 9, 8, 10 } };
+    private const int VolumeGroup = 11;
+
+    private void OnTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string t } && int.TryParse(t, out var i)) SelectTab(i, focusContent: false);
+    }
+
+    private void SelectTab(int index, bool focusContent)
+    {
+        _tab = ((index % TabGroups.Length) + TabGroups.Length) % TabGroups.Length;
+        for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
+        var visible = new HashSet<int>(TabGroups[_tab]);
+        for (var g = 0; g < _cards.Count; g++)
+            if (g != 0 && g != VolumeGroup) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
+        ElevationWarning.IsVisible = _tab == 0 && _elevationWarningWanted;
+        QsScroll.Offset = new Avalonia.Vector(0, 0);
+        _subOpen = false;
+        _subIndex = 0;
+        if (focusContent || (_focusGroup != 0 && _focusGroup != VolumeGroup && _focusGroup != _cards.Count))
+            _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
+        RefreshFocusVisual();
+    }
+
+    /// <summary>Cartões que o código antigo esconde (ex.: Lossless fora do Windows, receita sem jogo) continuam escondidos.</summary>
+    private readonly HashSet<int> _hiddenByFeature = new();
+    private bool _elevationWarningWanted;
+    private bool CardAllowed(int group) => !_hiddenByFeature.Contains(group);
+
+    /// <summary>Ordem do D-pad: brilho, volume, cartões da aba, Fechar.</summary>
+    private List<int> NavOrder()
+    {
+        var order = new List<int> { 0, VolumeGroup };
+        order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
+        order.Add(_cards.Count);
+        return order;
+    }
 
     public void SetBrightness(int percent)
     {
@@ -324,6 +419,15 @@ public partial class QsPanel : UserControl
             _tdpButtons[i].Classes.Set("active", isSmart ? _smartOn : !_smartOn && _tdpButtons[i].Tag is PowerPreset p && p == preset);
             _tdpButtons[i].Opacity = _smartOn && !isSmart ? 0.5 : 1;
         }
+
+        // 0.30: selo do modo ao lado dos watts.
+        TxtTdpMode.Text = _smartOn ? "Inteligente" : preset switch
+        {
+            PowerPreset.Eco => "Eco",
+            PowerPreset.Desempenho => "Desempenho",
+            PowerPreset.Custom => "Personalizado",
+            _ => "Normal",
+        };
 
         // v0.25.3: no "Person." o D-pad ajusta o slider diretamente.
         _activePreset = preset;
@@ -1094,6 +1198,8 @@ public partial class QsPanel : UserControl
             case GamepadAction.MoveLeft: SubMove(-1); break;
             case GamepadAction.MoveRight: SubMove(1); break;
             case GamepadAction.Confirm: Confirm(); break;
+            case GamepadAction.PreviousFilter: SelectTab(_tab - 1, focusContent: true); break;
+            case GamepadAction.NextFilter: SelectTab(_tab + 1, focusContent: true); break;
             case GamepadAction.Back:
                 if (_subOpen) { _subOpen = false; _subIndex = 0; }
                 else CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -1109,7 +1215,10 @@ public partial class QsPanel : UserControl
     private void Move(int dir)
     {
         if (_subOpen) { SubMove(dir); return; }
-        _focusGroup = Math.Clamp(_focusGroup + dir, 0, _cards.Count);
+        var order = NavOrder();
+        var at = order.IndexOf(_focusGroup);
+        if (at < 0) at = 0;
+        _focusGroup = order[Math.Clamp(at + dir, 0, order.Count - 1)];
         RefreshFocusVisual();
     }
 
@@ -1123,6 +1232,8 @@ public partial class QsPanel : UserControl
             // sliders (Brilho): esquerda/direita ajusta de 5 em 5
             if (_focusGroup == 0 && BrightnessSlider is not null)
                 BrightnessSlider.Value = Math.Clamp(BrightnessSlider.Value + (dir * 5), 0, 100);
+            else if (_focusGroup == VolumeGroup)
+                VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + (dir * 5), 0, 100);
             return;
         }
 

@@ -68,12 +68,12 @@
 
     <!-- Título de grupo: centralizado, sem caixa, discreto (muted). -->
     <Style Selector="TextBlock.qsGroupTitle">
-      <Setter Property="FontSize" Value="{DynamicResource TextCaption}" />
+      <Setter Property="FontSize" Value="{DynamicResource TextSmall}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="TextAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,0,8" />
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="TextAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
 
     <!-- Grupo: sem fundo e sem sombra — só o contorno de foco quando navegas. -->
@@ -87,9 +87,66 @@
     <Style Selector="Border.qsGroup.focused">
       <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
     </Style>
+    <Style Selector="Border.qsGroup.qsCard">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="16,14" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <!-- 0.30 (12/12): QS novo, layout B "Abas no topo" escolhido pelo Marcelo. -->
+    <Style Selector="Border.qsCard">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Padding" Value="16,14" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.qsCard.focused">
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.qsCardTitle">
+      <Setter Property="FontSize" Value="{DynamicResource TextSmall}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style Selector="Button.qsTab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Height" Value="56" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Button.qsTab.active">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.qsTab.active /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.qsTab TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Path.qsIcon">
+      <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
+      <Setter Property="StrokeThickness" Value="2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
   </UserControl.Styles>
 
-  <!-- ÚNICO fundo do painel: véu a 20% sobre a cor do tema + cantos e sombra. -->
+  <!-- ÚNICO fundo do painel: véu sobre a cor do tema + cantos e sombra. -->
   <Border Background="{StaticResource PanelTranslucentBrush}"
           BorderBrush="{StaticResource TileSeparatorBrush}"
           BorderThickness="1"
@@ -97,40 +154,40 @@
           Margin="6"
           ClipToBounds="True"
           BoxShadow="0 12 32 0 #40000000">
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-      <!-- cabeçalho (sem divisória nem caixa) -->
-      <Border Grid.Row="0" Padding="18,14,12,8">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-            <TextBlock Text="Quick Settings" FontSize="{DynamicResource TextHeading}" FontWeight="Bold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" />
-            <TextBlock x:Name="TxtScreenInfo" Text="—" FontSize="{DynamicResource TextCaption}"
-                       Foreground="{DynamicResource TextSecondaryBrush}" />
-          </StackPanel>
-          <Button Grid.Column="1" x:Name="BtnClose" Content="✕" Classes="pill"
-                  Width="36" Height="36" CornerRadius="{DynamicResource RadiusLarge}" Padding="0" FontSize="{DynamicResource TextBodyLarge}" MinWidth="0"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnCloseClick" />
-        </Grid>
-      </Border>
+      <!-- cabeçalho: bateria · jogo (receita) · FPS -->
+      <Grid Grid.Row="0" ColumnDefinitions="76,*,76" Margin="16,14,16,10">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Viewbox Width="22" Height="14" VerticalAlignment="Center">
+            <Canvas Width="22" Height="14">
+              <Rectangle Canvas.Left="1" Canvas.Top="1" Width="18" Height="12" RadiusX="3" RadiusY="3" Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.6" />
+              <Rectangle x:Name="BatteryFill" Canvas.Left="3" Canvas.Top="3" Width="11" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource TextSecondaryBrush}" />
+              <Rectangle Canvas.Left="20.2" Canvas.Top="5" Width="1.6" Height="4" Fill="{StaticResource TextSecondaryBrush}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock x:Name="TxtBattery" Text="—" FontSize="{DynamicResource TextSmall}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock x:Name="TxtHeaderTitle" Text="Quick Settings" FontSize="{DynamicResource TextSubtitle}" FontWeight="Bold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="TxtScreenInfo" Text="—" FontSize="{DynamicResource TextCaption}"
+                     Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="3">
+          <TextBlock x:Name="TxtHeaderFps" Text="" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" />
+          <TextBlock x:Name="TxtHeaderFpsUnit" Text="" FontSize="{DynamicResource TextCaption}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+        </StackPanel>
+        <Button x:Name="BtnClose" IsVisible="False" Click="OnCloseClick" />
+      </Grid>
 
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="10" Margin="8,0,8,10">
-
-          <!-- aviso de elevação (TDP indisponível sem admin) -->
-          <Border x:Name="ElevationWarning" IsVisible="False" Background="#33FF6B6B"
-                  BorderBrush="#66FF6B6B" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}"
-                  Padding="10" Margin="6,0,6,6">
-            <TextBlock x:Name="TxtElevationWarning" FontSize="{DynamicResource TextCaption}" Foreground="#FFD8D8"
-                       TextWrapping="Wrap" Text="Modo padrão: o TDP não aplica. Reinicia como administrador." />
-          </Border>
-
-          <!-- BRILHO -->
-          <Border x:Name="BrightnessCard" Classes="qsGroup">
+      <!-- brilho e volume: sempre à mão, acima das abas -->
+      <StackPanel Grid.Row="1" Spacing="8" Margin="12,0,12,10">
+          <Border x:Name="BrightnessCard" Classes="qsGroup qsCard" Padding="14,8">
             <StackPanel Spacing="0">
-              <TextBlock Text="Brilho" Classes="qsGroupTitle" />
               <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Grid.Column="0" Text="☀️" FontSize="{DynamicResource TextBodyLarge}" VerticalAlignment="Center" />
+                <Path Grid.Column="0" Classes="qsIcon" Stroke="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"
+                      Data="M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8 Z M12 2 V4 M12 20 V22 M2 12 H4 M20 12 H22 M4.9 4.9 L6.3 6.3 M17.7 17.7 L19.1 19.1 M4.9 19.1 L6.3 17.7 M17.7 6.3 L19.1 4.9" />
                 <Slider Grid.Column="1" x:Name="BrightnessSlider" Minimum="0" Maximum="100"
                         TickFrequency="5" IsSnapToTickEnabled="True" Margin="12,0" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" x:Name="TxtBrightness" Text="70%" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold"
@@ -140,46 +197,65 @@
             </StackPanel>
           </Border>
 
-          <!-- RESOLUÇÃO -->
-          <Border x:Name="ResolutionCard" Classes="qsGroup">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Resolução" Classes="qsGroupTitle" />
-              <StackPanel x:Name="ResolutionHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
-            </StackPanel>
+          <Border x:Name="VolumeCard" Classes="qsGroup qsCard" Padding="14,8">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Path Grid.Column="0" Classes="qsIcon" Stroke="{StaticResource TextSecondaryBrush}" Data="M4 9 H8 L13 5 V19 L8 15 H4 Z M16.5 8.5 A5 5 0 0 1 16.5 15.5 M19 6 A8.5 8.5 0 0 1 19 18" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100"
+                      TickFrequency="5" IsSnapToTickEnabled="True" Margin="12,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" x:Name="TxtVolume" Text="—" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" MinWidth="40" TextAlignment="Right" />
+            </Grid>
+          </Border>
+      </StackPanel>
+
+      <!-- abas (LB / RB) -->
+      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="14" Padding="4" Margin="12,0,12,10">
+        <UniformGrid Rows="1">
+          <Button x:Name="TabPerf" Classes="qsTab active" Tag="0" Click="OnTabClick">
+            <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M13 2 L4 14 H11 L10 22 L19 10 H12 Z" /><TextBlock Text="Desempenho" /></StackPanel>
+          </Button>
+          <Button x:Name="TabGfx" Classes="qsTab" Tag="1" Click="OnTabClick">
+            <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M5 4 H19 A2 2 0 0 1 21 6 V16 A2 2 0 0 1 19 18 H5 A2 2 0 0 1 3 16 V6 A2 2 0 0 1 5 4 Z M7 14 L10 11 L13 14 L17 9" /><TextBlock Text="Gráficos" /></StackPanel>
+          </Button>
+          <Button x:Name="TabScreen" Classes="qsTab" Tag="2" Click="OnTabClick">
+            <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M4 4 H20 A2 2 0 0 1 22 6 V15 A2 2 0 0 1 20 17 H4 A2 2 0 0 1 2 15 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 17 V21" /><TextBlock Text="Tela" /></StackPanel>
+          </Button>
+          <Button x:Name="TabSystem" Classes="qsTab" Tag="3" Click="OnTabClick">
+            <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M12 9 A3 3 0 1 1 12 15 A3 3 0 1 1 12 9 Z M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22 M4.9 4.9 L7 7 M17 17 L19.1 19.1 M4.9 19.1 L7 17 M17 7 L19.1 4.9" /><TextBlock Text="Sistema" /></StackPanel>
+          </Button>
+        </UniformGrid>
+      </Border>
+
+      <ScrollViewer Grid.Row="3" x:Name="QsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="10" Margin="12,0,12,10">
+
+          <!-- aviso de elevação (TDP indisponível sem admin) -->
+          <Border x:Name="ElevationWarning" IsVisible="False" Background="#33FF6B6B"
+                  BorderBrush="#66FF6B6B" BorderThickness="1" CornerRadius="{DynamicResource RadiusMedium}"
+                  Padding="10" Margin="6,0,6,6">
+            <TextBlock x:Name="TxtElevationWarning" FontSize="{DynamicResource TextCaption}" Foreground="#FFD8D8"
+                       TextWrapping="Wrap" Text="Modo padrão: o TDP não aplica. Reinicia como administrador." />
           </Border>
 
-          <!-- MODO DE COR -->
-          <Border x:Name="ColorCard" Classes="qsGroup">
+          <!-- Desempenho -->
+          <Border x:Name="TdpCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
-              <TextBlock Text="Modo de Cor" Classes="qsGroupTitle" />
-              <StackPanel x:Name="ColorHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
-            </StackPanel>
-          </Border>
-
-          <!-- REFRIGERAÇÃO -->
-          <Border x:Name="FanCard" Classes="qsGroup">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Refrigeração" Classes="qsGroupTitle" />
-              <StackPanel x:Name="FanHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
-              <TextBlock x:Name="TxtFanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
-
-          <!-- DESEMPENHO (TDP) -->
-          <Border x:Name="TdpCard" Classes="qsGroup">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Desempenho (TDP)" Classes="qsGroupTitle" />
-              <Grid ColumnDefinitions="*,Auto">
-                <Slider Grid.Column="0" x:Name="TdpSlider" Minimum="5" Maximum="35"
-                        TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" x:Name="TxtTdp" Text="20 W" FontSize="{DynamicResource TextBodyLarge}" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
-                           MinWidth="54" TextAlignment="Right" />
+              <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <StackPanel Grid.Column="0" Spacing="0">
+                  <TextBlock Text="TDP" FontSize="{DynamicResource TextCaption}" Foreground="{StaticResource TextSecondaryBrush}" />
+                  <TextBlock x:Name="TxtTdp" Text="20 W" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <Border Grid.Column="1" x:Name="TdpModeBadge" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                        Background="{StaticResource AccentTranslucentBrush}" CornerRadius="8" Padding="9,5">
+                  <TextBlock x:Name="TxtTdpMode" Text="" FontSize="{DynamicResource TextCaption}" Foreground="{StaticResource AccentTextBrush}" />
+                </Border>
               </Grid>
-              <StackPanel x:Name="TdpPresetsHost" Orientation="Horizontal" Spacing="6"
-                          HorizontalAlignment="Center" Margin="0,8,0,0" />
+              <Slider x:Name="TdpSlider" Minimum="5" Maximum="35" TickFrequency="1" IsSnapToTickEnabled="True" />
+              <Grid ColumnDefinitions="*,*" Margin="0,-4,0,0">
+                <TextBlock Grid.Column="0" x:Name="TxtTdpMin" Text="5 W" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" x:Name="TxtTdpMax" Text="35 W" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+              </Grid>
+              <UniformGrid x:Name="TdpPresetsHost" Rows="1" Margin="0,10,0,0" />
               <StackPanel x:Name="SmartFpsCard" IsVisible="False" Spacing="5" Margin="0,10,0,0">
                 <TextBlock x:Name="TxtSmartFpsTitle" Text="Meta de FPS" Classes="qsGroupTitle" Margin="0,0,0,4"
                            TextTrimming="CharacterEllipsis" />
@@ -204,17 +280,18 @@
             </StackPanel>
           </Border>
 
-
-          <!-- HUD DE DESEMPENHO -->
-          <Border x:Name="HudCard" Classes="qsGroup">
+          <Border x:Name="FanCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
-              <TextBlock Text="HUD de Desempenho" Classes="qsGroupTitle" />
-              <StackPanel x:Name="HudHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
+              <TextBlock Text="Refrigeração" Classes="qsGroupTitle" />
+              <StackPanel x:Name="FanHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtFanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
             </StackPanel>
           </Border>
 
-          <!-- 0.30: GERAÇÃO DE QUADROS — uma fonte só (AMD no driver, ou Lossless) -->
-          <Border x:Name="LosslessCard" Classes="qsGroup">
+          <!-- Gráficos -->
+          <Border x:Name="LosslessCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Geração de quadros" Classes="qsGroupTitle" />
               <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
@@ -230,8 +307,7 @@
             </StackPanel>
           </Border>
 
-          <!-- 0.30: recursos do driver AMD (Adrenalin) -->
-          <Border x:Name="AmdCard" Classes="qsGroup">
+          <Border x:Name="AmdCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Gráficos AMD" Classes="qsGroupTitle" />
               <!-- Ampliação de imagem: uma só (RSR = qualquer jogo; FSR 4.1 = jogos DX12 com FSR 3.1) -->
@@ -251,19 +327,30 @@
             </StackPanel>
           </Border>
 
-          <!-- CAPTURA -->
-          <Border x:Name="CaptureCard" Classes="qsGroup">
+          <!-- Tela -->
+          <Border x:Name="ResolutionCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
-              <TextBlock Text="Captura" Classes="qsGroupTitle" />
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                <Button x:Name="BtnPrint" Content="📷 Print" Classes="pill" Click="OnPrintClick" />
-                <Button x:Name="BtnRecord" Content="🎥 Gravar" Classes="pill" Click="OnRecordClick" />
-              </StackPanel>
+              <TextBlock Text="Resolução" Classes="qsGroupTitle" />
+              <StackPanel x:Name="ResolutionHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
             </StackPanel>
           </Border>
 
-          <!-- PLANO DE ENERGIA: seleção explícita, independente da tomada/bateria -->
-          <Border x:Name="PowerPlanCard" Classes="qsGroup">
+          <Border x:Name="ColorCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Modo de Cor" Classes="qsGroupTitle" />
+              <StackPanel x:Name="ColorHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="HudCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="HUD de Desempenho" Classes="qsGroupTitle" />
+              <StackPanel x:Name="HudHost" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Border>
+
+          <!-- Sistema -->
+          <Border x:Name="PowerPlanCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Plano de energia (Windows)" Classes="qsGroupTitle" />
               <WrapPanel x:Name="PowerPlanHost" HorizontalAlignment="Center" />
@@ -273,8 +360,17 @@
             </StackPanel>
           </Border>
 
-          <!-- 0.29: receita do jogo aberto -->
-          <Border x:Name="RecipeCard" Classes="qsGroup">
+          <Border x:Name="CaptureCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Captura" Classes="qsGroupTitle" />
+              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                <Button x:Name="BtnPrint" Content="📷 Print" Classes="pill" Click="OnPrintClick" />
+                <Button x:Name="BtnRecord" Content="🎥 Gravar" Classes="pill" Click="OnRecordClick" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border x:Name="RecipeCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Receita do jogo" Classes="qsGroupTitle" />
               <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
@@ -287,25 +383,19 @@
         </StackPanel>
       </ScrollViewer>
 
-      <!-- rodapé: bateria + fechar + configurações -->
-      <Border Grid.Row="2" Padding="18,8,12,12"
-              BorderBrush="{StaticResource TileSeparatorBrush}" BorderThickness="0,1,0,0">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="🔋" FontSize="{DynamicResource TextBody}" VerticalAlignment="Center" />
-            <TextBlock x:Name="TxtBattery" Text="—" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-          </StackPanel>
-          <Button Grid.Column="2" x:Name="BtnCloseMenu" Content="✕" Classes="pill"
-                  Width="36" Height="36" MinWidth="0" CornerRadius="{DynamicResource RadiusLarge}" Padding="0" FontSize="{DynamicResource TextBody}"
-                  Margin="0,0,6,0" ToolTip.Tip="Fechar menu (B)"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnCloseClick" />
-          <Button Grid.Column="3" x:Name="BtnSettings" Content="⚙" Classes="pill"
-                  Width="36" Height="36" MinWidth="0" CornerRadius="{DynamicResource RadiusLarge}" Padding="0" FontSize="{DynamicResource TextBodyLarge}"
-                  ToolTip.Tip="Configurações"
-                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnSettingsClick" />
-        </Grid>
-      </Border>
+      <!-- rodapé: dica + fechar + configurações -->
+      <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" Margin="18,6,12,12">
+        <TextBlock Grid.Column="0" Text="LB / RB trocam de aba · Ⓑ fecha" FontSize="{DynamicResource TextCaption}"
+                   Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="BtnCloseMenu" Content="✕" Classes="pill"
+                Width="36" Height="36" MinWidth="0" CornerRadius="{DynamicResource RadiusLarge}" Padding="0" FontSize="{DynamicResource TextBody}"
+                Margin="0,0,6,0" ToolTip.Tip="Fechar menu (B)"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnCloseClick" />
+        <Button Grid.Column="2" x:Name="BtnSettings" Content="⚙" Classes="pill"
+                Width="36" Height="36" MinWidth="0" CornerRadius="{DynamicResource RadiusLarge}" Padding="0" FontSize="{DynamicResource TextBodyLarge}"
+                ToolTip.Tip="Configurações"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnSettingsClick" />
+      </Grid>
 
     </Grid>
   </Border>
