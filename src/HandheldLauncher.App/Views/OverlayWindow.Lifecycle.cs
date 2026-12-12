@@ -482,6 +482,7 @@ public partial class OverlayWindow
         NewQsPanel.PrintRequested += (_, _) => OnScreenshotClick(this, new RoutedEventArgs());
         NewQsPanel.RecordRequested += (_, _) => OnRecordClick(this, new RoutedEventArgs());
         NewQsPanel.LosslessToggled += (_, _) => OnLsfgToggleClick(this, new RoutedEventArgs());
+        WireGraphics();   // 0.30
         NewQsPanel.PowerPlanRequested += (_, guid) =>
         {
             if (PowerPlanService.SetActivePlan(guid))
@@ -515,6 +516,14 @@ public partial class OverlayWindow
             DebugLog.Write("[QS] Configurações pedidas pelo painel 2.0.");
             HideWithUnblock();
             _viewModel.RequestSettings();
+        };
+
+        // 0.30: volume no QS novo (barra logo abaixo do brilho) e FPS no cabeçalho.
+        NewQsPanel.VolumeChanged += (_, value) => _hardwareService?.SetVolume(value);
+        NewQsPanel.FpsProvider = () =>
+        {
+            var pid = HandheldLauncher.App.Platform.GameSessionInfo.DetectedGamePid;
+            return pid > 0 && OperatingSystem.IsWindows() ? HandheldLauncher.App.Platform.EtwFrameCounter.Shared.TryGetFps(pid) : null;
         };
 
         NewQsPanel.BrightnessChanged += (_, value) =>
@@ -561,6 +570,8 @@ public partial class OverlayWindow
         NewQsPanel.SetBrightness((int)Math.Round(BrightnessSlider?.Value ?? 70));
         NewQsPanel.SetScreenInfo(TxtScreenInfo?.Text ?? "—");
         NewQsPanel.SetBattery(_viewModel.BatteryStatusText);
+        if (OperatingSystem.IsWindows())
+            NewQsPanel.SetVolume(HandheldLauncher.App.Platform.VolumeMixer.TryGetMasterVolume() is { } vol ? (int)Math.Round(vol * 100) : -1);
         NewQsPanel.SetHud(_currentHudIndex);
         // 18/11: o botão de gravar precisa dizer o estado real já ao abrir o painel.
         NewQsPanel.SetRecordingVisual(OperatingSystem.IsWindows() && HandheldLauncher.App.Platform.WindowsHardwareService.IsAnyRecording);
@@ -573,6 +584,18 @@ public partial class OverlayWindow
         // não estava elevado — mesmo com o PawnIO a aplicar TDP sem admin. Agora
         // só aparece quando uma tentativa real falhar (ver ApplyTdpWattsFromQs).
         NewQsPanel.HideElevationWarning();
+        _ = RefreshGraphicsIfIdleAsync();   // 0.30: geração de quadros e recursos AMD, lidos do driver
+        // 0.30: resoluções da tela em uso agora (Legion ou monitor no dock).
+        if (OperatingSystem.IsWindows()
+            && HandheldLauncher.Core.Services.ScreenPresets.FromModes(DisplayIdentity.ListModes().Select(m => (m.Width, m.Height))) is { } presets)
+        {
+            var (res, _) = ReadDisplay();
+            string? current = null;
+            var parts = (res ?? "").Split('x');
+            if (parts.Length == 2 && int.TryParse(parts[0], out var cw) && int.TryParse(parts[1], out var chh))
+                current = $"{Math.Max(cw, chh)}x{Math.Min(cw, chh)}";
+            NewQsPanel.SetResolutions(presets, current);
+        }
     }
 
     /// <summary>

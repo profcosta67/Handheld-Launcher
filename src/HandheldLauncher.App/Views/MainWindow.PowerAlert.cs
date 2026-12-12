@@ -74,6 +74,13 @@ public partial class MainWindow
             if (OperatingSystem.IsWindows()) ShowPowerToast("<C=FFB300>Receita ignorada desta vez<C>", 5);
             return;
         }
+        // 0.30: jogo adotado com a receita dele ainda aplicada (o launcher reiniciou no meio do jogo):
+        // não desfaz e refaz com o jogo rodando — fica como está e é desfeita quando o jogo fechar.
+        if (vm.AdoptedProcessId != 0 && _overlayWindow.PendingRecipeGameId() == game.Id)
+        {
+            DebugLog.Write($"[RECEITA] '{game.Title}': receita já aplicada desde antes do reinício — mantida.");
+            return;
+        }
         var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title);
         if (report is null || report.Steps.Count == 0) return;
         var head = report.AllOk ? "<C=66BB6A>Receita aplicada<C>" : "<C=FFB300>Receita aplicada com falhas<C>";

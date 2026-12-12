@@ -146,6 +146,13 @@ public partial class OverlayWindow
         }
 
         if (!int.TryParse(_refreshButtons[_currentHzIndex].Tag?.ToString(), out var hz)) return;
+        // 0.30: o Hz tem de existir nessa resolução na tela atual (monitor no dock: 240 Hz, Legion: 144 Hz…).
+        if (OperatingSystem.IsWindows())
+        {
+            var currentHz = int.TryParse(ReadDisplay().Hz, out var ch) ? ch : hz;
+            if (DisplayIdentity.BestHzFor(w, h, currentHz) is { } best) hz = best;
+            else { DebugLog.Write($"[TELA] QS 2.0: {w}x{h} não existe nesta tela."); return; }
+        }
 
         _hardwareService.SetDisplayMode(w, h, hz);
         UpdateScreenInfoText();

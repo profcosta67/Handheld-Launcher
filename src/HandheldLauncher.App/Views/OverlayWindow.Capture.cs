@@ -241,6 +241,9 @@ public partial class OverlayWindow
             {
                 _lsfgIsActive = !_lsfgIsActive;
                 UpdateLsfgToggleVisual();
+                if (_lsfgIsActive) FrameGenStatus.Source = HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
+                else if (FrameGenStatus.Source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless)
+                    FrameGenStatus.Source = HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
                 DebugLog.Write($"[PATINHO] Toggle OK — estado: {(_lsfgIsActive ? "ativado" : "desativado")}");
             }
             else

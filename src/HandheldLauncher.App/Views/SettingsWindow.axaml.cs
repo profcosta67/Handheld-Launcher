@@ -23,6 +23,48 @@ namespace HandheldLauncher.App.Views;
 
 public partial class SettingsWindow : Window, IGamepadKeyboardHost
 {
+    // 0.30: limpezas do TDP inteligente (saíram do Quick Settings). Pedem um segundo toque.
+    private bool _smartForgetArmed, _smartTargetsArmed;
+
+    private void OnSmartForgetClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        _smartTargetsArmed = false;
+        if (!_smartForgetArmed)
+        {
+            _smartForgetArmed = true;
+            TxtSmartMaintenance.Text = "Apagar o TDP aprendido de TODOS os jogos? Aperte de novo para confirmar.";
+            return;
+        }
+        _smartForgetArmed = false;
+        try
+        {
+            var n = HandheldLauncher.Core.Services.SmartTdp.SmartTdpStore.Shared.Clear(null);
+            HandheldLauncher.App.Platform.GameSessionInfo.NoteLearningReset(null);
+            TxtSmartMaintenance.Text = $"Pronto: aprendizado apagado ({n} valor(es)). Cada jogo volta a procurar o TDP do zero.";
+            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[CONFIG] Aprendizado do TDP inteligente apagado de todos os jogos ({n} valor(es)).");
+        }
+        catch (Exception ex) { TxtSmartMaintenance.Text = $"Não consegui apagar: {ex.Message}"; }
+    }
+
+    private void OnSmartTargetsDefaultClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        _smartForgetArmed = false;
+        if (!_smartTargetsArmed)
+        {
+            _smartTargetsArmed = true;
+            TxtSmartMaintenance.Text = "Tirar a meta própria de TODOS os jogos (voltam à meta padrão)? Aperte de novo para confirmar.";
+            return;
+        }
+        _smartTargetsArmed = false;
+        try
+        {
+            var n = HandheldLauncher.Core.Services.SmartTdp.SmartTdpTargetStore.Shared.ClearAll();
+            TxtSmartMaintenance.Text = n == 0 ? "Nenhum jogo tinha meta própria." : $"Pronto: {n} jogo(s) voltaram à meta padrão.";
+            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[CONFIG] {n} jogo(s) voltaram à meta padrão do TDP inteligente.");
+        }
+        catch (Exception ex) { TxtSmartMaintenance.Text = $"Não consegui: {ex.Message}"; }
+    }
+
     public SettingsViewModel ViewModel { get; }
 
     private readonly AppSettings _settings;

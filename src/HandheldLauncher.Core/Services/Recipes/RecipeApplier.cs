@@ -34,9 +34,9 @@ public sealed record RecipeReport(string GameId, string Title, IReadOnlyList<Rec
         if (Steps.Count == 0) return "nada a mudar";
         return string.Join(", ", Steps.Select(s => s.Status switch
         {
-            RecipeStepStatus.Applied => $"{RecipeKnobs.Label(s.Knob)} {s.Wanted}",
-            RecipeStepStatus.AlreadySet => $"{RecipeKnobs.Label(s.Knob)} {s.Wanted} (já estava)",
-            RecipeStepStatus.Unverified => $"{RecipeKnobs.Label(s.Knob)} {s.Wanted} (não conferido)",
+            RecipeStepStatus.Applied => $"{RecipeKnobs.Label(s.Knob)} {RecipeKnobs.ValueText(s.Wanted)}",
+            RecipeStepStatus.AlreadySet => $"{RecipeKnobs.Label(s.Knob)} {RecipeKnobs.ValueText(s.Wanted)} (já estava)",
+            RecipeStepStatus.Unverified => $"{RecipeKnobs.Label(s.Knob)} {RecipeKnobs.ValueText(s.Wanted)} (não conferido)",
             RecipeStepStatus.Unsupported => $"{RecipeKnobs.Label(s.Knob)}: não disponível",
             _ => $"{RecipeKnobs.Label(s.Knob)}: FALHOU{(s.Error is null ? "" : $" ({s.Error})")}",
         }));

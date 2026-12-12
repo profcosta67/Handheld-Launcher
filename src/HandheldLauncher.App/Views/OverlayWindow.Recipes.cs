@@ -46,6 +46,42 @@ public partial class OverlayWindow
             new Knob(RecipeKnobs.RefreshHz, () => ReadDisplay().Hz, WriteRecipeHz),
         };
         if (OperatingSystem.IsWindows())
+        {
+            // 0.30: recursos do driver AMD e geração de quadros (só se o driver responde).
+            list.Add(new Knob(RecipeKnobs.FrameGen, ReadRecipeFrameGen, WriteRecipeFrameGen));
+            list.Add(new Knob(RecipeKnobs.AmdAntiLag, () => ReadRecipeAmdFlag(AmdGraphics.Feature.AntiLag), v => WriteRecipeAmdFlag(AmdGraphics.Feature.AntiLag, v)));
+            list.Add(new Knob(RecipeKnobs.AmdSharpening, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Sharpening), v =>
+            {
+                // A nitidez não liga junto com o RSR (ele já aplica nitidez).
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true)
+                { DebugLog.Write("[RECEITA] Nitidez não ligada: o Radeon Super Resolution está ligado."); return false; }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.Sharpening, v);
+            }));
+            list.Add(new Knob(RecipeKnobs.AmdSuperResolution, () => ReadRecipeAmdFlag(AmdGraphics.Feature.SuperResolution), v =>
+            {
+                // Um ampliador de imagem só: nada de RSR com o Lossless; ligar o RSR desliga a nitidez.
+                // Um ampliador de imagem só; nitidez não junto. Conflito com algo que a receita não
+                // desligou: recusa (nada é desligado "por fora" do diário de restauração).
+                if (IsOn(v) && _lsfgIsActive) { DebugLog.Write("[RECEITA] RSR não ligado: o Lossless está ligado."); return false; }
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) == true) { DebugLog.Write("[RECEITA] RSR não ligado: o FSR 4.1 está ligado."); return false; }
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.Sharpening) == true) { DebugLog.Write("[RECEITA] RSR não ligado: a nitidez está ligada."); return false; }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.SuperResolution, v);
+            }));
+            list.Add(new Knob(RecipeKnobs.AmdFsr4, () => ReadRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade), v =>
+            {
+                // Uma ampliação só.
+                if (IsOn(v) && AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) == true) { DebugLog.Write("[RECEITA] FSR 4.1 não ligado: o RSR está ligado."); return false; }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.FsrUpgrade, v);
+            }));
+            list.Add(new Knob(RecipeKnobs.AmdChill, () => ReadRecipeAmdFlag(AmdGraphics.Feature.Chill), v =>
+            {
+                // Um limitador de FPS só: com o limite do TDP inteligente ligado, o Chill fica desligado.
+                if (string.Equals(v, "on", StringComparison.OrdinalIgnoreCase))
+                    try { if (FpsLimitStore.Shared.Effective(GameSessionInfo.RunningGameId) > 0) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS está ligado."); return false; } } catch { }
+                return WriteRecipeAmdFlag(AmdGraphics.Feature.Chill, v);
+            }));
+        }
+        if (OperatingSystem.IsWindows())
             list.Add(new Knob(RecipeKnobs.PowerPlan,
                 () => PowerPlanService.GetAvailablePlans().FirstOrDefault(p => p.IsActive)?.Name,
                 v =>
@@ -156,6 +192,9 @@ public partial class OverlayWindow
     public bool LastRecipeSkippedDisplay { get; private set; }
 
     /// <summary>Jogo abrindo: aplica a receita dele (se houver). Devolve o relatório, ou null sem receita.</summary>
+    /// <summary>0.30: jogo da receita que ficou aplicada (diário no disco), ou null.</summary>
+    public string? PendingRecipeGameId() { try { return Recipes.Pending()?.GameId; } catch { return null; } }
+
     public RecipeReport? ApplyRecipeFor(string gameId, string title)
     {
         try
@@ -176,6 +215,7 @@ public partial class OverlayWindow
             if (restoredFirst is not null)
                 DebugLog.Write($"[RECEITA] Desfeita a receita pendente de '{restoredFirst.Title}' antes: {restoredFirst.Summary()}");
             DebugLog.Write($"[RECEITA] '{title}' aplicada: {report.Summary()}");
+            _ = RefreshGraphicsIfIdleAsync();   // 0.30: indicador FG do HUD e QS com o estado novo
             return report;
         }
         catch (Exception ex)
@@ -197,7 +237,10 @@ public partial class OverlayWindow
             }
             var report = Recipes.Restore();
             if (report is not null)
+            {
                 DebugLog.Write($"[RECEITA] Desfeita ({reason}) a receita de '{report.Title}': {report.Summary()}");
+                _ = RefreshGraphicsIfIdleAsync();
+            }
             return report;
         }
         catch (Exception ex)
@@ -206,6 +249,11 @@ public partial class OverlayWindow
             return null;
         }
     }
+
+    private static bool IsOn(string value) => string.Equals(value, "on", StringComparison.OrdinalIgnoreCase);
+
+    private static bool? ReadAmdBool(AmdGraphics.Feature feature) =>
+        OperatingSystem.IsWindows() && AmdGraphics.Available ? AmdGraphics.IsEnabled(feature) : null;
 
     /// <summary>"Salvar como receita": o estado de agora vira a receita do jogo (notas são mantidas).</summary>
     public GameRecipe? SaveCurrentAsRecipe(string gameId, string title)
@@ -234,6 +282,13 @@ public partial class OverlayWindow
             PowerPlan = plan,
             HudPreset = PerformanceHud.PresetNames[Math.Clamp(_currentHudIndex, 0, PerformanceHud.PresetNames.Length - 1)],
             DisplayKey = DisplayIdentity.CurrentKey(),
+            // 0.30: geração de quadros e recursos AMD como estão agora (Lossless não entra).
+            FrameGen = OperatingSystem.IsWindows() ? ReadRecipeFrameGen() : null,
+            AmdAntiLag = ReadAmdBool(AmdGraphics.Feature.AntiLag),
+            AmdSharpening = ReadAmdBool(AmdGraphics.Feature.Sharpening),
+            AmdSuperResolution = ReadAmdBool(AmdGraphics.Feature.SuperResolution),
+            AmdFsr4 = ReadAmdBool(AmdGraphics.Feature.FsrUpgrade),
+            AmdChill = ReadAmdBool(AmdGraphics.Feature.Chill),
             Notes = existing?.Notes ?? "",
         };
         if (!GameRecipeStore.Shared.Save(recipe))

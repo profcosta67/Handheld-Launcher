@@ -187,6 +187,93 @@ public sealed class PerformanceHud : IDisposable
             : null;
     }
 
+    // ----------------------------------------------------------------- 0.30: indicador de geração de quadros
+
+    private bool _fgEtwHeld;
+    private long _fgEtwSince;
+    private long _fgEtwFailedAt = -1_000_000;
+    private int _losslessPid;
+    private long _losslessPidAt;
+    private long _afmfCheckedAt;
+    private long _fgLoggedAt;
+
+    /// <summary>"FG AMD 30→60" / "FG LS 30→60" / "FG LS sem gerar" — null com a geração desligada.</summary>
+    private HandheldLauncher.Core.Services.Graphics.FrameGenHud.Line? FrameGenLine(FrameStats? frames)
+    {
+        var now = Environment.TickCount64;
+        var source = FrameGenStatus.Source;
+        // AFMF ligado/desligado pelo Adrenalin com o QS fechado: confere o driver a cada 10 s (sem esperar).
+        if (source != HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && now - _afmfCheckedAt > 10_000)
+        {
+            _afmfCheckedAt = now;
+            if (AmdGraphics.TryIsEnabledNoWait(AmdGraphics.Feature.FluidMotionFrames) is { } afmf)
+            {
+                source = afmf ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd : HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
+                FrameGenStatus.Source = source;
+            }
+        }
+        // ETW: no Lossless conta os quadros dele; na AMD conta os quadros que o driver marca como gerados.
+        // (AMD: só com jogo aberto — o AFMF fica ligado no driver mesmo fora dos jogos.)
+        var wantEtw = !_stop && (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless
+            || (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd && GameSessionInfo.DetectedGamePid > 0));
+        if (wantEtw != _fgEtwHeld)
+        {
+            // Se não ligou (ex.: sem administrador), tenta de novo só a cada 30 s.
+            if (wantEtw && now - _fgEtwFailedAt > 30_000)
+            {
+                _fgEtwHeld = EtwFrameCounter.Shared.Acquire("fg");
+                if (_fgEtwHeld) _fgEtwSince = now;
+                else { _fgEtwFailedAt = now; EtwFrameCounter.Shared.Release("fg"); }
+            }
+            else if (!wantEtw) { EtwFrameCounter.Shared.Release("fg"); _fgEtwHeld = false; }
+        }
+        if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off) return null;
+
+        double? output = null;
+        try
+        {
+            if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && _fgEtwHeld)
+            {
+                // Quadros que o Lossless entrega (a janela dele é a que aparece na tela).
+                if (_losslessPid == 0 || now - _losslessPidAt > 10_000) RefreshLosslessPid(now);
+                var fps = _losslessPid > 0 ? EtwFrameCounter.Shared.TryGetFps(_losslessPid) : null;
+                if (fps is null && now - _losslessPidAt > 1_000)
+                {
+                    // Lossless reiniciado: o pid guardado pode estar velho — procura de novo.
+                    RefreshLosslessPid(now);
+                    fps = _losslessPid > 0 ? EtwFrameCounter.Shared.TryGetFps(_losslessPid) : null;
+                }
+                // Nos primeiros 3 s da medição ainda não há quadros contados: "?" em vez de "sem gerar".
+                output = fps ?? (now - _fgEtwSince > 3_000 && _losslessPid > 0 ? 0 : null);
+            }
+            else if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd)
+            {
+                // Quadros gerados contados pelo driver (eventos de tipo de quadro); senão o FPS do driver (só tela cheia exclusiva).
+                var afmf = _fgEtwHeld && now - _fgEtwSince > 3_000 ? EtwFrameCounter.Shared.TryGetAfmfFps() : null;
+                if (now - _fgLoggedAt > 60_000)
+                {
+                    _fgLoggedAt = now;
+                    DebugLog.Write($"[FG] AMD: jogo {frames?.Fps.ToString("0") ?? "--"} FPS, quadros gerados pelo AFMF (eventos do driver) = {(afmf is { } g ? g.ToString("0") + "/s" : "sem eventos")}, FPS do driver = {AmdGraphics.CurrentDriverFps()?.ToString() ?? "--"}.");
+                }
+                if (afmf is { } generated && frames is { } f)
+                    return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, f.Fps, f.Fps + generated, outputMeasured: true);
+                output = AmdGraphics.CurrentDriverFps();
+            }
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+
+        return HandheldLauncher.Core.Services.Graphics.FrameGenHud.Describe(source, frames?.Fps, output,
+            outputMeasured: source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless && output is not null);
+    }
+
+    private void RefreshLosslessPid(long now)
+    {
+        _losslessPidAt = now;
+        var list = System.Diagnostics.Process.GetProcessesByName("LosslessScaling");
+        _losslessPid = list.Length > 0 ? list[0].Id : 0;
+        foreach (var p in list) p.Dispose();
+    }
+
     private void HoldOwnFps(bool want)
     {
         want &= _ownFps && !_stop;
@@ -215,6 +302,7 @@ public sealed class PerformanceHud : IDisposable
             {
                 // HUD desligado e sem aviso: nada a consultar
                 HoldOwnFps(false);
+                if (_fgEtwHeld) { _fgEtwHeld = false; EtwFrameCounter.Shared.Release("fg"); }
                 if (_isShowing) ClearNow();
                 Status = "desligado";
                 return;
@@ -248,7 +336,7 @@ public sealed class PerformanceHud : IDisposable
                 preset, frames, metrics, _frameTimeHistory,
                 CpuTemperature, GetResolutionInfo(),
                 TdpStatusText, RealTdpText, recIndicator, ColorModeText,
-                RealGpuWatts);
+                RealGpuWatts, FrameGenLine(frames));
             // v0.27: aviso curto logo abaixo do HUD (ex.: "Modo inteligente aplicado").
             if (notice is not null) text += $"\n<C=C6B5FF>{notice}<C>";
             var written = Present(text, native, onScreen);
@@ -300,6 +388,7 @@ public sealed class PerformanceHud : IDisposable
         try { _thread.Join(1500); } catch (Exception ex) { DebugLog.Swallowed(ex); }   // a passada em andamento termina antes
         ClearNow();
         HoldOwnFps(false);
+        if (_fgEtwHeld) { _fgEtwHeld = false; EtwFrameCounter.Shared.Release("fg"); }
         _native.Dispose();
         lock (_rtss) _rtss.Dispose();
         _metrics?.Dispose();
@@ -309,7 +398,7 @@ public sealed class PerformanceHud : IDisposable
 internal static class HudFormatter
 {
     private const string GpuColor = "2E9762", CpuColor = "2E97CB", VramColor = "AD64C1", RamColor = "C26693", BatteryColor = "FF9078", FpsColor = "EB5B5B", ClockColor = "CCCCCC", TempColor = "FF9D00", ResColor = "CCCCCC";
-    private const string TdpColor = "FFB84D", RecColor = "FF4040";
+    private const string TdpColor = "FFB84D", RecColor = "FF4040", FgColor = "5BD1EB";
     private const string ValueColor = "FFFFFF", UnitColor = "B0B0B0", Critical = "FF4040", GroupSeparator = "   ", FrameColor = "F2C14E";
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -319,7 +408,8 @@ internal static class HudFormatter
         string? cpuTemp = null, string? resolution = null,
         string? tdpStatus = null, string? realTdp = null,
         string? recIndicator = null, string? colorMode = null,
-        string? realGpuWatts = null)
+        string? realGpuWatts = null,
+        HandheldLauncher.Core.Services.Graphics.FrameGenHud.Line? frameGen = null)
     {
         var groups = new List<string>();
 
@@ -355,6 +445,10 @@ internal static class HudFormatter
                 AddResolutionGroup(groups, resolution, colorMode);
                 break;
         }
+
+        // 0.30: indicador da geração de quadros logo depois do FPS (em todos os presets).
+        if (frameGen is { } fg && groups.Count > 0)
+            groups.Insert(1, Group("FG", FgColor, Color(fg.Warning ? Critical : ValueColor, fg.Text)));
 
         groups.Add(Color(ClockColor, DateTime.Now.ToString("HH:mm", Inv)));
         if (!string.IsNullOrEmpty(recIndicator)) groups.Add(Color(RecColor, recIndicator));

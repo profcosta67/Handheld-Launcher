@@ -566,10 +566,18 @@ public partial class MainWindow : Window
                 _overlayWindow = new OverlayWindow(vm, _hidHideService);
                 // 0.29: receita que ficou aplicada (launcher fechou ou caiu com o jogo aberto) é
                 // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
-                DispatcherTimer.RunOnce(() =>
+                // 0.30: jogo da biblioteca já aberto (o launcher reiniciou no meio do jogo)? Adota antes
+                // do TDP inteligente começar (8 s) e da limpeza da receita (6 s).
+                // A limpeza da receita espera a busca terminar (senão desfaria a receita do jogo adotado).
+                var restoreAt = DateTime.UtcNow.AddSeconds(6);
+                _ = AdoptThenRestoreAsync();
+                async System.Threading.Tasks.Task AdoptThenRestoreAsync()
                 {
+                    if (OperatingSystem.IsWindows()) await AdoptRunningGameAsync(vm);
+                    var wait = restoreAt - DateTime.UtcNow;
+                    if (wait > TimeSpan.Zero) await System.Threading.Tasks.Task.Delay(wait);
                     if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
-                }, TimeSpan.FromSeconds(6));
+                }
             }
             catch (Exception ex)
             {
@@ -773,6 +781,8 @@ public partial class MainWindow : Window
 
             if (e.PropertyName == nameof(MainViewModel.RunningGame))
             {
+                HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId = vm.RunningGame?.Id;
+                HandheldLauncher.App.Platform.FpsCapService.Shared?.Poke();
                 SetGamepadComboDetectionForGame(vm.RunningGame is not null);
 
                 if (vm.RunningGame is not null)
@@ -821,4 +831,31 @@ public partial class MainWindow : Window
     }
 
     private Window? _activeDialog;
+
+    /// <summary>0.30: acha um jogo da biblioteca já rodando (programa com janela) e adota.</summary>
+    private async System.Threading.Tasks.Task AdoptRunningGameAsync(MainViewModel vm)
+    {
+        try
+        {
+            var games = vm.AllLibraryGames.ToList();
+            var me = Environment.ProcessId;
+            var game = await System.Threading.Tasks.Task.Run(() =>
+            {
+                var paths = new List<(string, int)>();
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                    using (p)
+                    {
+                        try
+                        {
+                            if (p.Id == me || p.SessionId == 0 || p.MainWindowHandle == IntPtr.Zero) continue;
+                            if (p.MainModule?.FileName is { Length: > 0 } path) paths.Add((path, p.Id));
+                        }
+                        catch { }
+                    }
+                return HandheldLauncher.Core.Services.RunningGameMatcher.Match(games, paths);
+            });
+            if (game is { } m) vm.AdoptRunningGame(m.Game, m.Pid);
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
 }

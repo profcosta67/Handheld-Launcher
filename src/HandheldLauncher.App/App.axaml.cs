@@ -109,6 +109,27 @@ public partial class App : Application
 
             var updateService = new UpdateService(appSettings.BetaChannelOptIn);
 
+            // 0.30: o Lossless só abre quando escolhido no Quick Settings — fora da inicialização do Windows.
+            if (OperatingSystem.IsWindows() && appSettings.BlockLosslessAutostart)
+                _ = System.Threading.Tasks.Task.Run(LosslessAutostart.DisableAll);
+
+            // 0.30: liga a conversa com o driver AMD já na abertura (em segundo plano), para o
+            // indicador "FG" do HUD enxergar o AFMF ligado pelo Adrenalin mesmo sem abrir o QS
+            // (11/12, beta.89: sem abrir o QS o HUD nunca consultava o driver).
+            if (OperatingSystem.IsWindows())
+                _ = System.Threading.Tasks.Task.Run(async () =>
+                {
+                    if (AmdGraphics.Available)
+                        FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
+                            ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd
+                            : HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off;
+                    // O AFMF só muda com o Adrenalin rodando. Espera o login assentar (a tarefa da
+                    // própria AMD costuma abri-lo nesse meio tempo) e só então garante ele aberto.
+                    await System.Threading.Tasks.Task.Delay(30_000);
+                    // Nunca com jogo aberto: a janela do Adrenalin da Store apareceria na frente do jogo.
+                    if (AmdGraphics.Available && GameSessionInfo.RunningGameId is null && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
+                });
+
             // =====================================================================
             // v0.23.2: HidHide  |  v0.24: tolerante a correr sem administrador
             // =====================================================================
@@ -208,6 +229,9 @@ public partial class App : Application
             {
                 var smartTdp = new SmartTdpService(mainViewModel);
                 desktop.Exit += (_, _) => { HandheldLauncher.App.Views.MainWindow.ShutdownStep("saída: TDP inteligente"); smartTdp.Dispose(); };
+                // 0.30: limite de FPS separado do modo inteligente (vale com qualquer TDP).
+                var fpsCap = new FpsCapService();
+                desktop.Exit += (_, _) => { HandheldLauncher.App.Views.MainWindow.ShutdownStep("saída: limite de FPS"); fpsCap.Dispose(); };
             }
 
             var mainWindow = new MainWindow(mainViewModel, hidHideService, syncthingService)

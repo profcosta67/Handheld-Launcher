@@ -68,4 +68,19 @@ internal static class GameSessionInfo
         get => _smartTdpWatts;
         set => _smartTdpWatts = value;
     }
+
+    private static volatile string? _runningGameId;
+
+    /// <summary>0.30: id do jogo aberto (biblioteca); null sem jogo.</summary>
+    public static string? RunningGameId { get => _runningGameId; set => _runningGameId = value; }
+
+    private static volatile int _fpsLimitApplied;
+
+    /// <summary>0.30: limite de FPS aplicado agora no jogo (0 = livre).</summary>
+    public static int FpsLimitApplied { get => _fpsLimitApplied; set => _fpsLimitApplied = value; }
+
+    private static volatile string? _fpsLimitNote;
+
+    /// <summary>0.30: aviso do limite de FPS para o painel (ex.: falta o RTSS); null se nada.</summary>
+    public static string? FpsLimitNote { get => _fpsLimitNote; set => _fpsLimitNote = value; }
 }

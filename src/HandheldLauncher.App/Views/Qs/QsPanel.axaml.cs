@@ -25,6 +25,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _colorButtons = new();
     private readonly List<Button> _losslessButtons = new();
     private readonly List<Button> _captureButtons = new();
+    private readonly List<Button> _amdButtons = new();
     private readonly List<Button> _hudButtons = new();
     private readonly List<Button> _powerPlanButtons = new();
 
@@ -90,6 +91,7 @@ public partial class QsPanel : UserControl
     {
         _runningGameId = string.IsNullOrWhiteSpace(gameId) ? null : gameId;
         _runningGameTitle = title ?? "";
+        TxtHeaderTitle.Text = string.IsNullOrWhiteSpace(title) ? "Quick Settings" : title;
         RefreshRecipeCard();
     }
 
@@ -169,12 +171,48 @@ public partial class QsPanel : UserControl
         _cards.Add(TdpCard);
         _cards.Add(HudCard);
         _cards.Add(LosslessCard);
+        _cards.Add(AmdCard);
         _cards.Add(CaptureCard);
-        _losslessButtons.AddRange(new[] { BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
+        _losslessButtons.AddRange(new[] { BtnFgOff, BtnFgAmd, BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
+        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
+        _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
+        _cards.Add(FpsLimitBox);  // 0.30: grupo 12 (limite de FPS, aba Desempenho)
+        _fpsLimitNav.Add(BtnFpsLimitToggle);
+        FpsLimitSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Slider.ValueProperty) return;
+            TxtFpsLimitValue.Text = $"{(int)Math.Round(FpsLimitSlider.Value)} FPS";
+            if (_suppressEvents) return;
+            _fpsLimitDebounce.Stop();
+            _fpsLimitDebounce.Start();
+        };
+        _fpsLimitDebounce.Tick += (_, _) =>
+        {
+            _fpsLimitDebounce.Stop();
+            var v = (int)Math.Round(FpsLimitSlider.Value / 5.0) * 5;
+            if (v != CurrentFpsLimit()) SetFpsLimit(v);
+        };
 
+        _tabButtons.AddRange(new[] { TabPerf, TabGfx, TabScreen });
+        VolumeSlider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Slider.ValueProperty) return;
+            var volume = (int)Math.Round(VolumeSlider.Value);
+            TxtVolume.Text = $"{volume}%";
+            if (_suppressEvents) return;
+            VolumeChanged?.Invoke(this, volume);
+        };
+        _headerTimer.Tick += (_, _) => RefreshHeaderFps();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            if (IsVisible) { RefreshHeaderFps(); _headerTimer.Start(); } else _headerTimer.Stop();
+        };
+
+        SelectTab(0, focusContent: false);
         RefreshFocusVisual();
     }
 
@@ -184,6 +222,12 @@ public partial class QsPanel : UserControl
     public event EventHandler? SettingsRequested;
     public event EventHandler<int>? BrightnessChanged;
     public event EventHandler<bool>? LosslessToggled;
+    /// <summary>0.30: escolha da geração de quadros (desligada / AMD / Lossless).</summary>
+    public event EventHandler<HandheldLauncher.Core.Services.Graphics.FrameGenSource>? FrameGenRequested;
+    /// <summary>0.30: liga/desliga um recurso do driver AMD ("antilag", "sharpen", "chill", ampliação "up-off"/"rsr"/"fsr4").</summary>
+    public event EventHandler<string>? AmdFeatureRequested;
+    /// <summary>0.30: o limite de FPS do TDP inteligente mudou (o OverlayWindow desliga o Chill).</summary>
+    public event EventHandler<bool>? SmartFpsLimitChanged;
     public event EventHandler<string>? PowerPlanRequested;
 
     // Ponte com o painel antigo: cada evento leva o **Button de origem**, com o
@@ -230,6 +274,8 @@ public partial class QsPanel : UserControl
 
             TdpSlider.Minimum = _minWatts;
             TdpSlider.Maximum = _maxWatts;
+            TxtTdpMin.Text = $"{_minWatts} W";
+            TxtTdpMax.Text = $"{_maxWatts} W";
             TdpSlider.Value = _customWatts;
             TxtTdp.Text = $"{_customWatts} W";
 
@@ -248,12 +294,13 @@ public partial class QsPanel : UserControl
         }
     }
 
-    public void HideElevationWarning() => ElevationWarning.IsVisible = false;
+    public void HideElevationWarning() { _elevationWarningWanted = false; ElevationWarning.IsVisible = false; }
 
     public void ShowElevationWarning(string message)
     {
         TxtElevationWarning.Text = message;
-        ElevationWarning.IsVisible = true;
+        _elevationWarningWanted = true;
+        ElevationWarning.IsVisible = _tab == 0;
     }
 
     public void SetScreenInfo(string text) => TxtScreenInfo.Text = text;
@@ -287,7 +334,82 @@ public partial class QsPanel : UserControl
     public void SetPowerPlanStatus(string message) => TxtPowerPlanStatus.Text = message;
 
     /// <summary>Bateria mostrada no rodapé (o painel não tem DataContext).</summary>
-    public void SetBattery(string text) => TxtBattery.Text = text;
+    public void SetBattery(string text)
+    {
+        TxtBattery.Text = text;
+        // 0.30: o ícone acompanha a carga (primeiro número do texto, ex.: "78% · 1h10").
+        var m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"(\d{1,3})\s*%");
+        if (m.Success && int.TryParse(m.Groups[1].Value, out var pct))
+            BatteryFill.Width = Math.Max(1.5, 11 * Math.Clamp(pct, 0, 100) / 100.0);
+    }
+
+    /// <summary>0.30: volume do sistema (0–100) mostrado na barra; -1 = desconhecido.</summary>
+    public void SetVolume(int percent)
+    {
+        _suppressEvents = true;
+        if (percent >= 0) VolumeSlider.Value = Math.Clamp(percent, 0, 100);
+        TxtVolume.Text = percent >= 0 ? $"{VolumeSlider.Value:0}%" : "—";
+        _suppressEvents = false;
+    }
+
+    public event EventHandler<int>? VolumeChanged;
+
+    /// <summary>0.30: FPS do jogo para o cabeçalho (null = sem leitura). Lido a cada segundo com o painel aberto.</summary>
+    public Func<double?>? FpsProvider { get; set; }
+
+    private readonly DispatcherTimer _headerTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    private void RefreshHeaderFps()
+    {
+        double? fps = null;
+        try { fps = FpsProvider?.Invoke(); } catch { }
+        TxtHeaderFps.Text = fps is { } v && v > 0 ? $"{Math.Round(v):0}" : "";
+        TxtHeaderFpsUnit.Text = fps is { } w && w > 0 ? "FPS" : "";
+    }
+
+    // ---- 0.30: abas (Desempenho, Gráficos, Tela, Sistema) ----
+    private int _tab;
+    private readonly List<Button> _tabButtons = new();
+    /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
+    /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
+    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
+    private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
+    private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
+
+    private void OnTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string t } && int.TryParse(t, out var i)) SelectTab(i, focusContent: false);
+    }
+
+    private void SelectTab(int index, bool focusContent)
+    {
+        _tab = ((index % TabGroups.Length) + TabGroups.Length) % TabGroups.Length;
+        for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
+        var visible = new HashSet<int>(TabGroups[_tab]);
+        for (var g = 0; g < _cards.Count; g++)
+            if (!IsFixedGroup(g)) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
+        ElevationWarning.IsVisible = _tab == 0 && _elevationWarningWanted;
+        QsScroll.Offset = new Avalonia.Vector(0, 0);
+        _subOpen = false;
+        _subIndex = 0;
+        if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
+            _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
+        RefreshFocusVisual();
+    }
+
+    /// <summary>Cartões que o código antigo esconde (ex.: Lossless fora do Windows, receita sem jogo) continuam escondidos.</summary>
+    private readonly HashSet<int> _hiddenByFeature = new();
+    private bool _elevationWarningWanted;
+    private bool CardAllowed(int group) => !_hiddenByFeature.Contains(group);
+
+    /// <summary>Ordem do D-pad: brilho, volume, cartões da aba, Fechar.</summary>
+    private List<int> NavOrder()
+    {
+        var order = new List<int> { 0, VolumeGroup, CaptureGroup };
+        order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
+        order.Add(_cards.Count);
+        return order;
+    }
 
     public void SetBrightness(int percent)
     {
@@ -315,6 +437,15 @@ public partial class QsPanel : UserControl
             _tdpButtons[i].Classes.Set("active", isSmart ? _smartOn : !_smartOn && _tdpButtons[i].Tag is PowerPreset p && p == preset);
             _tdpButtons[i].Opacity = _smartOn && !isSmart ? 0.5 : 1;
         }
+
+        // 0.30: selo do modo ao lado dos watts.
+        TxtTdpMode.Text = _smartOn ? "Inteligente" : preset switch
+        {
+            PowerPreset.Eco => "Eco",
+            PowerPreset.Desempenho => "Desempenho",
+            PowerPreset.Custom => "Personalizado",
+            _ => "Normal",
+        };
 
         // v0.25.3: no "Person." o D-pad ajusta o slider diretamente.
         _activePreset = preset;
@@ -352,7 +483,6 @@ public partial class QsPanel : UserControl
         {
             var settings = HandheldLauncher.Core.Services.AppSettingsStore.Load();
             _defaultTargetFps = NormalizeSmartTarget(settings.SmartTdpTargetFps);
-            _limitFps = settings.SmartTdpLimitFps;
         }
         catch { _defaultTargetFps = 60; }
         _gameTargetFps = _runningGameId is null
@@ -379,8 +509,8 @@ public partial class QsPanel : UserControl
             return $"Meta fora de alcance agora: o jogo dá ~{possible} FPS ({watts} W) • para economizar, baixe a meta para {suggested}";
         }
         return watts > 0
-            ? $"Modo inteligente no comando: {watts} W agora, TDP e ventoinha • TDP alto demais? use Resetar"
-            : "Modo inteligente: ajusta TDP e ventoinha sozinho durante o jogo • TDP alto demais? use Resetar";
+            ? $"Modo inteligente no comando: {watts} W agora, TDP e ventoinha"
+            : "Modo inteligente: ajusta TDP e ventoinha sozinho durante o jogo";
     }
 
     private static bool ReadSmartTdpSetting()
@@ -398,29 +528,31 @@ public partial class QsPanel : UserControl
         _smartFpsButtons.Clear();
         _smartNavigationButtons.Clear();
 
-        // "Meta": abre o ajuste da barra (◀ ▶ mudam, A aplica, B cancela), como o "Person." do TDP.
-        _smartTargetButton = MakeChip("🎯", "Meta");
-        _smartTargetButton.Click += (_, _) => { if (_fpsEditing) EndFpsEdit(apply: true); else BeginFpsEdit(); };
-        _smartFpsButtons.Add(_smartTargetButton);
-        SmartFpsHost.Children.Add(_smartTargetButton);
+        // 0.30: a meta é escolhida em opções prontas (pedido do usuário: só a meta, sem barra).
+        foreach (var fps in SmartTargetPresets)
+        {
+            var chip = MakeChip(null, $"{fps}");
+            chip.Tag = $"meta:{fps}";
+            chip.MinWidth = 52;
+            var value = fps;
+            chip.Click += (_, _) => SetSmartTdpTargetFps(value);
+            _smartFpsButtons.Add(chip);
+            SmartFpsHost.Children.Add(chip);
+        }
 
-        // "Padrão": o jogo aberto volta a seguir a meta padrão.
-        _smartDefaultButton = MakeChip("↺", "Padrão");
-        _smartDefaultButton.Tag = SmartDefaultTag;
-        _smartDefaultLabel = (_smartDefaultButton.Content as StackPanel)?.Children.OfType<TextBlock>().LastOrDefault();
-        _smartDefaultButton.Click += (_, _) => { EndFpsEdit(apply: false); ClearGameSmartTarget(); };
-        SmartFpsHost.Children.Add(_smartDefaultButton);
-
-        // "Resetar": esquece o TDP aprendido (do jogo aberto, ou de todos sem jogo aberto).
-        _smartResetButton = MakeChip("🧹", "Resetar");
-        _smartResetButton.Click += (_, _) => { EndFpsEdit(apply: false); ResetSmartLearning(); };
-        SmartFpsHost.Children.Add(_smartResetButton);
-
-        // 22/11: "Limitar": trava o FPS do jogo na meta (pelo RTSS). Sem quadros além da meta, a
-        // placa de vídeo não gasta à toa e o TDP desce mais. Desligado por padrão.
-        _smartLimitButton = MakeChip("🔒", "Limitar");
-        _smartLimitButton.Click += (_, _) => { EndFpsEdit(apply: false); ToggleFpsLimit(); };
-        SmartFpsHost.Children.Add(_smartLimitButton);
+        // 0.30: limite de FPS (vale com qualquer TDP): Livre / 30 / 40 / 60 / 120.
+        FpsLimitHost.Children.Clear();
+        _fpsLimitButtons.Clear();
+        foreach (var fps in HandheldLauncher.Core.Services.FpsLimitStore.Presets)
+        {
+            var chip = MakeChip(null, fps == 0 ? "Livre" : $"{fps}");
+            chip.Tag = $"limit:{fps}";
+            chip.MinWidth = 52;
+            var value = fps;
+            chip.Click += (_, _) => SetFpsLimit(value);
+            _fpsLimitButtons.Add(chip);
+            FpsLimitHost.Children.Add(chip);
+        }
 
         _fpsDebounce.Tick += (_, _) =>
         {
@@ -454,61 +586,75 @@ public partial class QsPanel : UserControl
         }
 
         var gameOpen = _runningGameId is not null;
-        TxtSmartFpsTitle.Text = gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
+        TxtSmartFpsTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
             ? $"Meta de FPS em {_runningGameTitle}"
-            : "Meta de FPS padrão";
-        if (_smartDefaultButton is not null)
-        {
-            _smartDefaultButton.IsVisible = gameOpen;
-            _smartDefaultButton.Classes.Set("active", gameOpen && _gameTargetFps is null);
-        }
-        if (_smartDefaultLabel is not null) _smartDefaultLabel.Text = $"Padrão {_defaultTargetFps}";
-
+            : "Meta de FPS padrão") + $" · {_smartTargetFps}"
+            + (CurrentFpsLimit() is var cap && cap > 0 && cap < _smartTargetFps ? $" (limitada a {cap} pelo limite de FPS)" : "");
         if (!_smartOn && _fpsEditing) EndFpsEdit(apply: false);
-        _smartTargetButton?.Classes.Set("active", _fpsEditing);
-        if (!_fpsEditing)
-        {
-            _suppressEvents = true;
-            FpsSlider.Value = _smartTargetFps;
-            _suppressEvents = false;
-            TxtFps.Text = $"{_smartTargetFps} FPS";
-        }
-        FpsSlider.IsEnabled = _smartOn && _fpsEditing;
+        foreach (var chip in _smartFpsButtons)
+            chip.Classes.Set("active", Equals(chip.Tag, $"meta:{_smartTargetFps}"));
 
-        _smartNavigationButtons.Clear();
-        if (_smartButton is not null) _smartNavigationButtons.Add(_smartButton);
-        _smartNavigationButtons.AddRange(_smartFpsButtons);
-        if (gameOpen && _smartDefaultButton is not null) _smartNavigationButtons.Add(_smartDefaultButton);
-        if (_smartResetButton is not null) _smartNavigationButtons.Add(_smartResetButton);
-        if (_smartLimitButton is not null)
+        var limit = CurrentFpsLimit();
+        TxtFpsLimitTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
+            ? $"Travar FPS em {_runningGameTitle}"
+            : "Travar FPS");
+        foreach (var chip in _fpsLimitButtons)
+            chip.Classes.Set("active", Equals(chip.Tag, $"limit:{limit}"));
+        // 12/12: cartão próprio — botão liga/desliga e, ligado, a barra.
+        BtnFpsLimitToggle.Content = limit > 0 ? "Ligado" : "Desligado";
+        BtnFpsLimitToggle.Classes.Set("active", limit > 0);
+        FpsLimitSliderRow.IsVisible = limit > 0;
+        if (limit > 0)
         {
-            _smartLimitButton.Classes.Set("active", _limitFps);
-            _smartNavigationButtons.Add(_smartLimitButton);
+            _lastFpsLimit = limit;
+            _suppressEvents = true;
+            FpsLimitSlider.Value = Math.Clamp(limit, (int)FpsLimitSlider.Minimum, (int)FpsLimitSlider.Maximum);
+            TxtFpsLimitValue.Text = $"{(int)FpsLimitSlider.Value} FPS";
+            _suppressEvents = false;
         }
+
+        // Navegação do cartão (D-pad): modos/inteligente, metas (com o inteligente) e o limite.
+        _smartNavigationButtons.Clear();
+        if (_smartOn)
+        {
+            if (_smartButton is not null) _smartNavigationButtons.Add(_smartButton);
+            _smartNavigationButtons.AddRange(_smartFpsButtons);
+        }
+        else _smartNavigationButtons.AddRange(_tdpButtons);
     }
 
-    private Button? _smartLimitButton;
-    private bool _limitFps;
+    private readonly List<Button> _fpsLimitButtons = new();
+    private readonly List<Button> _fpsLimitNav = new();
+    private readonly DispatcherTimer _fpsLimitDebounce = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private int _lastFpsLimit = 30;
 
-    /// <summary>22/11: liga/desliga o limite de FPS na meta (vale para o Auto, em todos os jogos).</summary>
-    private void ToggleFpsLimit()
+    private void OnFpsLimitToggleClick(object? sender, RoutedEventArgs e) => ToggleFpsLimitCard();
+
+    /// <summary>Liga (com o último valor, 30 da primeira vez) ou desliga o limite de FPS.</summary>
+    private void ToggleFpsLimitCard()
     {
-        try
-        {
-            var settings = HandheldLauncher.Core.Services.AppSettingsStore.Load();
-            settings.SmartTdpLimitFps = !settings.SmartTdpLimitFps;
-            HandheldLauncher.Core.Services.AppSettingsStore.Save(settings);
-            _limitFps = settings.SmartTdpLimitFps;
-            TxtTdpHint.Text = _limitFps
-                ? "Limite ligado: o jogo fica travado na meta de FPS (precisa do RTSS)."
-                : "Limite desligado: o jogo roda solto, acima da meta se der.";
-            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Limite de FPS na meta {(_limitFps ? "ligado" : "desligado")}.");
-            RefreshSmartFpsVisuals();
-        }
-        catch (Exception ex)
-        {
-            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Não consegui mudar o limite de FPS: {ex.Message}");
-        }
+        _fpsLimitDebounce.Stop();
+        SetFpsLimit(CurrentFpsLimit() > 0 ? 0 : _lastFpsLimit);
+    }
+    private static readonly int[] SmartTargetPresets = { 30, 40, 60, 120 };
+
+    /// <summary>Limite que vale agora: o do jogo aberto, senão o padrão (0 = livre).</summary>
+    private int CurrentFpsLimit()
+    {
+        try { return HandheldLauncher.Core.Services.FpsLimitStore.Shared.Effective(_runningGameId); }
+        catch { return 0; }
+    }
+
+    /// <summary>0.30: limite de FPS do jogo aberto (ou o padrão, sem jogo). Vale com qualquer TDP.</summary>
+    private void SetFpsLimit(int fps)
+    {
+        if (RunningGameChanged()) return;
+        var store = HandheldLauncher.Core.Services.FpsLimitStore.Shared;
+        var ok = _runningGameId is { } gameId ? store.Set(gameId, _runningGameTitle, fps) : store.SetDefault(fps);
+        HandheldLauncher.App.Diagnostics.DebugLog.Write(
+            $"[QS] Limite de FPS {(_runningGameId is null ? "padrão" : $"de '{_runningGameTitle}'")}: {(fps == 0 ? "livre" : fps + " FPS")}{(ok ? "" : " (não gravou no disco; vale até fechar)")}.");
+        RefreshSmartFpsVisuals();
+        SmartFpsLimitChanged?.Invoke(this, fps > 0);   // aplica já e mantém um limitador só (Chill)
     }
 
     private void SetSmartTdpTargetFps(int fps)
@@ -525,6 +671,7 @@ public partial class QsPanel : UserControl
             _smartTargetFps = fps;
             RefreshSmartFpsVisuals();
             HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Meta do TDP inteligente para '{_runningGameTitle}': {fps} FPS.");
+            if (_smartOn) SyncRecipeWithSmart();
             return;
         }
 
@@ -575,10 +722,36 @@ public partial class QsPanel : UserControl
 
         _smartOn = on;
         HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] TDP inteligente {(on ? "ligado" : "desligado")} pelo painel.");
+        if (on) SyncRecipeWithSmart();
         if (on) EndTdpEdit(apply: false); else EndFpsEdit(apply: false);
         SelectPowerPreset(_activePreset);
         RefreshSmartFpsVisuals();
         if (!on && !_tdpEditing) TxtTdp.Text = $"{_customWatts} W";
+    }
+
+    /// <summary>
+    /// 12/12 (modo inteligente integrado à receita): ligar o inteligente — ou mudar a meta — com o
+    /// jogo aberto atualiza a receita dele, que passa a abrir o jogo no inteligente com essa meta.
+    /// Assim a receita nunca mais desliga o inteligente que o usuário escolheu.
+    /// </summary>
+    private void SyncRecipeWithSmart()
+    {
+        if (_runningGameId is not { } gameId) return;
+        try
+        {
+            var store = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared;
+            if (store.Get(gameId) is not { } recipe) return;
+            if (string.Equals(recipe.TdpProfile, "Auto", StringComparison.OrdinalIgnoreCase) && recipe.SmartTargetFps == _smartTargetFps) return;
+            recipe.TdpProfile = "Auto";
+            recipe.SmartTargetFps = _smartTargetFps;
+            recipe.FanProfile = null;   // com o inteligente, a ventoinha é dele
+            if (store.Save(recipe))
+            {
+                TxtRecipeStatus.Text = $"Receita atualizada: TDP inteligente, meta {_smartTargetFps} FPS.";
+                HandheldLauncher.App.Diagnostics.DebugLog.Write($"[RECEITA] '{_runningGameTitle}': TDP inteligente (meta {_smartTargetFps}) gravado na receita.");
+            }
+        }
+        catch (Exception ex) { HandheldLauncher.App.Diagnostics.DebugLog.Write($"[RECEITA] Não consegui atualizar a receita: {ex.Message}"); }
     }
 
     // v0.25.3: HUD de desempenho de volta ao QS 2.0 (Off/Resumido/Médio/Completo).
@@ -639,8 +812,51 @@ public partial class QsPanel : UserControl
     public void SetLossless(bool on)
     {
         _losslessOn = on;
-        BtnLosslessToggle.Content = on ? "🦆  Desligar" : "🦆  Ligar";
         BtnLosslessToggle.Classes.Set("active", on);
+        if (on) { BtnFgOff.Classes.Set("active", false); BtnFgAmd.Classes.Set("active", false); }
+    }
+
+    /// <summary>0.30: mostra o estado real da geração de quadros e dos recursos AMD.</summary>
+    public void SetGraphics(HandheldLauncher.Core.Services.Graphics.GraphicsState state, bool amdAvailable, bool afmfAvailable, string status, bool fsr4Available = false,
+        bool antiLagAvailable = true, bool sharpenAvailable = true, bool rsrAvailable = true, bool chillAvailable = true)
+    {
+        var fg = state.FrameGen;
+        _losslessOn = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
+        BtnFgOff.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off);
+        BtnFgAmd.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd);
+        BtnLosslessToggle.Classes.Set("active", _losslessOn);
+        BtnFgAmd.IsEnabled = afmfAvailable;
+        foreach (var b in _amdButtons) b.IsEnabled = amdAvailable;
+        BtnAntiLag.Classes.Set("active", state.AntiLag);
+        BtnSharpen.Classes.Set("active", state.Sharpening);
+        BtnRsr.Classes.Set("active", state.Rsr);
+        BtnFsr4.Classes.Set("active", state.Fsr4);
+        BtnUpOff.Classes.Set("active", !state.Rsr && !state.Fsr4);
+        BtnFsr4.IsEnabled = amdAvailable && fsr4Available;
+        // 0.30: recurso que o driver diz não suportar fica apagado (11/12: RSR "não suportado" no Legion).
+        BtnAntiLag.IsEnabled = amdAvailable && antiLagAvailable;
+        BtnSharpen.IsEnabled = amdAvailable && sharpenAvailable;
+        BtnRsr.IsEnabled = amdAvailable && rsrAvailable;
+        BtnChill.IsEnabled = amdAvailable && chillAvailable;
+        BtnChill.Classes.Set("active", state.Chill);
+        TxtGraphicsStatus.Text = status;
+    }
+
+    private void OnFrameGenClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag, IsEnabled: true }) return;
+        var source = tag switch
+        {
+            "amd" => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd,
+            "lossless" => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless,
+            _ => HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off,
+        };
+        FrameGenRequested?.Invoke(this, source);
+    }
+
+    private void OnAmdFeatureClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag, IsEnabled: true }) AmdFeatureRequested?.Invoke(this, tag);
     }
 
     // ----------------------------------------------------------------- grelha
@@ -693,6 +909,32 @@ public partial class QsPanel : UserControl
         _ => "Person.",
     };
 
+    /// <summary>12/12: ícones do QS (traço, grade 24×24) no lugar dos emojis — a chave é o emoji antigo.</summary>
+    private static readonly Dictionary<string, string> QsIcons = new()
+    {
+        ["💾"] = "M5 3 H16 L21 8 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 Z M7 3 V8 H15 V3 M7 21 V14 H17 V21",
+        ["⚡"] = "M13 2 L4 14 H11 L10 22 L19 10 H12 Z",
+        ["🚫"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M5.6 5.6 L18.4 18.4",
+        ["📉"] = "M3 20 H21 M8 15 V20",
+        ["📊"] = "M3 20 H21 M7 14 V20 M12 10 V20",
+        ["📈"] = "M3 20 H21 M6 15 V20 M10 11 V20 M14 7 V20 M18 3 V20",
+        ["🧠"] = "M12 3 L13.8 9.2 L20 11 L13.8 12.8 L12 19 L10.2 12.8 L4 11 L10.2 9.2 Z",
+        ["🍃"] = "M5 19 C5 10 11 5 20 4 C19 13 14 19 5 19 Z M5 19 L13 11",
+        ["🎯"] = "M4 17 A8 8 0 1 1 20 17 M12 13 L16 9",
+        ["🚀"] = "M5 12 L12 5 L19 12 M5 19 L12 12 L19 19",
+        ["🎚"] = "M4 6 H20 M4 12 H20 M4 18 H20 M9 4 V8 M15 10 V14 M7 16 V20",
+        ["🖥️"] = "M4 4 H20 A2 2 0 0 1 22 6 V15 A2 2 0 0 1 20 17 H4 A2 2 0 0 1 2 15 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 17 V21",
+        ["🤖"] = "M12 10 A2 2 0 1 1 12 14 A2 2 0 1 1 12 10 Z M12 10 C12 6 13 3 16 3 C18 3 18 6 16 8 M14 12 C18 12 21 13 21 16 C21 18 18 18 16 16 M12 14 C12 18 11 21 8 21 C6 21 6 18 8 16 M10 12 C6 12 3 11 3 8 C3 6 6 6 8 8",
+        ["🤫"] = "M4 9 H8 L13 5 V19 L8 15 H4 Z M17 9 L22 14 M22 9 L17 14",
+        ["⚖️"] = "M3 12 C6 8 9 8 12 12 C15 16 18 16 21 12",
+        ["🔥"] = "M12 3 C15 7 18 9 18 14 A6 6 0 0 1 6 14 C6 11 8 9 9 7 C10 9 11 10 12 10 C12 7 12 5 12 3 Z",
+        ["✳️"] = "M12 10 A2 2 0 1 1 12 14 A2 2 0 1 1 12 10 Z",
+        ["⚪"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M12 3 V21",
+        ["💡"] = "M12 3 C16 8 18 11 18 14 A6 6 0 0 1 6 14 C6 11 8 8 12 3 Z",
+        ["⚫"] = "M12 3 A9 9 0 1 1 12 21 A9 9 0 1 1 12 3 Z M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8 Z",
+        ["🌙"] = "M20 14 A8 8 0 1 1 10 4 A6 6 0 0 0 20 14 Z",
+    };
+
     private Button MakeChip(string? emoji, string label)
     {
         var stack = new StackPanel
@@ -703,7 +945,26 @@ public partial class QsPanel : UserControl
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
         if (!string.IsNullOrEmpty(emoji))
-            stack.Children.Add(new TextBlock { Text = emoji, FontSize = 16, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        {
+            // 12/12: ícones de traço no lugar dos emojis (seguem a cor do botão: normal e ativo).
+            if (QsIcons.TryGetValue(emoji, out var data))
+            {
+                var path = new Avalonia.Controls.Shapes.Path
+                {
+                    Data = Avalonia.Media.Geometry.Parse(data),
+                    Width = 18, Height = 18,
+                    Stretch = Avalonia.Media.Stretch.Uniform,
+                    StrokeThickness = 1.8,
+                    StrokeLineCap = Avalonia.Media.PenLineCap.Round,
+                    StrokeJoin = Avalonia.Media.PenLineJoin.Round,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                };
+                path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty,
+                    new Avalonia.Data.Binding("Foreground") { RelativeSource = new Avalonia.Data.RelativeSource(Avalonia.Data.RelativeSourceMode.FindAncestor) { AncestorType = typeof(Button) } });
+                stack.Children.Add(path);
+            }
+            else stack.Children.Add(new TextBlock { Text = emoji, FontSize = 16, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        }
         stack.Children.Add(new TextBlock { Text = label, FontSize = 11, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
 
         return new Button
@@ -900,6 +1161,15 @@ public partial class QsPanel : UserControl
         }
     }
 
+    /// <summary>0.30: resoluções da tela atual (refeitas a cada abertura: o dock troca a tela).</summary>
+    public void SetResolutions(IReadOnlyList<ScreenPreset> presets, string? currentWxh)
+    {
+        var tags = presets.Select(p => $"{p.Width}x{p.Height}").ToList();
+        if (!tags.SequenceEqual(_resolutionButtons.Select(b => b.Tag?.ToString() ?? "")))
+            BuildResolutions(presets);
+        foreach (var b in _resolutionButtons) b.Classes.Set("active", Equals(b.Tag, currentWxh));
+    }
+
     private void ActivateResolution(Button button)
     {
         foreach (var other in _resolutionButtons) other.Classes.Remove("active");
@@ -987,12 +1257,6 @@ public partial class QsPanel : UserControl
     // Configurações ao MainViewModel (mesma rota do menu global).
     private void OnSettingsClick(object? sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
-    private void OnLosslessToggleClick(object? sender, RoutedEventArgs e)
-    {
-        var turnOn = !_losslessOn;
-        SetLossless(turnOn);
-        LosslessToggled?.Invoke(this, turnOn);
-    }
 
     private void OnLosslessMultiplierClick(object? sender, RoutedEventArgs e)
     {
@@ -1015,7 +1279,7 @@ public partial class QsPanel : UserControl
     public void SetRecordingVisual(bool isRecording)
     {
         if (BtnRecord is null) return;
-        BtnRecord.Content = isRecording ? "⏹ Parar" : "🎥 Gravar";
+        BtnRecord.Content = isRecording ? "■  Parar" : "●  Gravar";
         // Remove sempre antes de pôr: Classes é lista, Add repetido empilha a mesma classe e o
         // botão ficava vermelho depois de parar.
         BtnRecord.Classes.Remove("recording");
@@ -1026,7 +1290,7 @@ public partial class QsPanel : UserControl
     public void SetPrintFeedback(string? text)
     {
         if (BtnPrint is null) return;
-        BtnPrint.Content = string.IsNullOrEmpty(text) ? "📷 Print" : text;
+        BtnPrint.Content = string.IsNullOrEmpty(text) ? "Print" : text;
         BtnPrint.Classes.Remove("active");
         if (!string.IsNullOrEmpty(text)) BtnPrint.Classes.Add("active");
     }
@@ -1045,6 +1309,8 @@ public partial class QsPanel : UserControl
             case GamepadAction.MoveLeft: SubMove(-1); break;
             case GamepadAction.MoveRight: SubMove(1); break;
             case GamepadAction.Confirm: Confirm(); break;
+            case GamepadAction.PreviousFilter: SelectTab(_tab - 1, focusContent: true); break;
+            case GamepadAction.NextFilter: SelectTab(_tab + 1, focusContent: true); break;
             case GamepadAction.Back:
                 if (_subOpen) { _subOpen = false; _subIndex = 0; }
                 else CloseRequested?.Invoke(this, EventArgs.Empty);
@@ -1060,7 +1326,10 @@ public partial class QsPanel : UserControl
     private void Move(int dir)
     {
         if (_subOpen) { SubMove(dir); return; }
-        _focusGroup = Math.Clamp(_focusGroup + dir, 0, _cards.Count);
+        var order = NavOrder();
+        var at = order.IndexOf(_focusGroup);
+        if (at < 0) at = 0;
+        _focusGroup = order[Math.Clamp(at + dir, 0, order.Count - 1)];
         RefreshFocusVisual();
     }
 
@@ -1074,6 +1343,14 @@ public partial class QsPanel : UserControl
             // sliders (Brilho): esquerda/direita ajusta de 5 em 5
             if (_focusGroup == 0 && BrightnessSlider is not null)
                 BrightnessSlider.Value = Math.Clamp(BrightnessSlider.Value + (dir * 5), 0, 100);
+            else if (_focusGroup == VolumeGroup)
+                VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + (dir * 5), 0, 100);
+            return;
+        }
+        // Limite de FPS ligado: ←/→ mexem na barra direto (A liga/desliga).
+        if (_focusGroup == FpsLimitGroup && FpsLimitSliderRow.IsVisible)
+        {
+            FpsLimitSlider.Value = Math.Clamp(FpsLimitSlider.Value + (dir * 5), FpsLimitSlider.Minimum, FpsLimitSlider.Maximum);
             return;
         }
 
@@ -1102,13 +1379,15 @@ public partial class QsPanel : UserControl
         1 => _resolutionButtons,
         2 => _colorButtons,
         3 => _fanButtons,
-        4 => _smartOn ? _smartNavigationButtons : _tdpButtons,
+        4 => _smartNavigationButtons,
         5 => _hudButtons,
         6 => _losslessButtons,
-        7 => _captureButtons,
-        8 => _powerPlanButtons,
-        9 => _recipeButtons,
-        _ => null, // 0 = Brilho (slider), 10 = Fechar
+        7 => _amdButtons,
+        8 => _captureButtons,
+        9 => _powerPlanButtons,
+        10 => _recipeButtons,
+        12 => _fpsLimitNav,
+        _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
     private void Activate(int group, int index)
@@ -1128,40 +1407,41 @@ public partial class QsPanel : UserControl
                     ActivateFan(_fanButtons[index]);
                 break;
             case 4:
-                if (_smartOn)
+                if (index < 0 || index >= _smartNavigationButtons.Count) break;
                 {
-                    if (index < 0 || index >= _smartNavigationButtons.Count) break;
                     var item = _smartNavigationButtons[index];
-                    if (ReferenceEquals(item, _smartButton)) SetSmartTdp(false);
-                    else if (Equals(item.Tag, SmartDefaultTag)) ClearGameSmartTarget();
-                    else if (ReferenceEquals(item, _smartTargetButton)) BeginFpsEdit();
-                    else if (ReferenceEquals(item, _smartResetButton)) ResetSmartLearning();
-                    else if (ReferenceEquals(item, _smartLimitButton)) ToggleFpsLimit();
+                    if (ReferenceEquals(item, _smartButton)) SetSmartTdp(!_smartOn);
+                    else if (item.Tag is PowerPreset p) OnPowerPresetClick(p);
+                    else if (item.Tag is string t && t.StartsWith("meta:", StringComparison.Ordinal)) SetSmartTdpTargetFps(int.Parse(t[5..]));
+                    else if (item.Tag is string l && l.StartsWith("limit:", StringComparison.Ordinal)) SetFpsLimit(int.Parse(l[6..]));
+                    else item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
-                else if (index >= 0 && index < _tdpButtons.Count && _tdpButtons[index].Tag is PowerPreset p)
-                    OnPowerPresetClick(p);
-                else if (index >= 0 && index < _tdpButtons.Count && ReferenceEquals(_tdpButtons[index], _smartButton))
-                    SetSmartTdp(!_smartOn);
                 break;
             case 5:
                 if (index >= 0 && index < _hudButtons.Count)
                     HudPresetRequested?.Invoke(this, index);
                 break;
             case 6:
-                if (index == 0) OnLosslessToggleClick(BtnLosslessToggle, new RoutedEventArgs());
-                else if (index >= 1 && index < _losslessButtons.Count)
+                if (index >= 0 && index <= 2) OnFrameGenClick(_losslessButtons[index], new RoutedEventArgs());
+                else if (index >= 3 && index < _losslessButtons.Count)
                     OnLosslessMultiplierClick(_losslessButtons[index], new RoutedEventArgs());
                 break;
             case 7:
+                if (index >= 0 && index < _amdButtons.Count) OnAmdFeatureClick(_amdButtons[index], new RoutedEventArgs());
+                break;
+            case 8:
                 if (index == 0) PrintRequested?.Invoke(this, EventArgs.Empty);
                 else RecordRequested?.Invoke(this, EventArgs.Empty);
                 break;
-            case 8:
+            case 9:
                 if (index >= 0 && index < _powerPlanButtons.Count)
                     PowerPlanRequested?.Invoke(this, _powerPlanButtons[index].Tag?.ToString() ?? string.Empty);
                 break;
-            case 9:
+            case 10:
                 RequestSaveRecipe();
+                break;
+            case 12:
+                ToggleFpsLimitCard();
                 break;
         }
     }
@@ -1174,7 +1454,7 @@ public partial class QsPanel : UserControl
         BtnCloseMenu.Classes.Set("active", !_subOpen && _focusGroup == _cards.Count);
 
         // cursor (foco de navegação) dentro de um grupo
-        for (var group = 0; group <= 8; group++)
+        for (var group = 0; group <= _cards.Count; group++)
         {
             var items = ItemsFor(group);
             if (items is null) continue;
