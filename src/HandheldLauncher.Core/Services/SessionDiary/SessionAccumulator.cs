@@ -78,6 +78,22 @@ public sealed class SessionAccumulator
         }
     }
 
+    private readonly Dictionary<string, double> _fgSeconds = new(), _resSeconds = new();
+    private double _rsrSeconds, _sharpSeconds, _gfxSeconds;
+    private string? _native;
+
+    /// <summary>0.31: estado dos gráficos neste trecho (geração de quadros, RSR, nitidez, resolução).</summary>
+    public void NoteGraphics(double seconds, string? frameGen, bool rsr, bool sharpening, string? resolution, string? nativeResolution)
+    {
+        if (seconds <= 0 || seconds > 600) return;
+        _gfxSeconds += seconds;
+        if (!string.IsNullOrEmpty(frameGen)) _fgSeconds[frameGen] = _fgSeconds.GetValueOrDefault(frameGen) + seconds;
+        if (rsr) _rsrSeconds += seconds;
+        if (sharpening) _sharpSeconds += seconds;
+        if (!string.IsNullOrEmpty(resolution)) _resSeconds[resolution] = _resSeconds.GetValueOrDefault(resolution) + seconds;
+        if (!string.IsNullOrEmpty(nativeResolution)) _native = nativeResolution;
+    }
+
     public SessionRecord Build(DateTime endedUtc)
     {
         double? avgFps = null, lowFps = null;
@@ -106,6 +122,11 @@ public sealed class SessionAccumulator
             AvgTdpWatts = _tdpSeconds > 0 ? Math.Round(_tdpWattSeconds / _tdpSeconds, 1) : null,
             SmartTdp = _smartTdp,
             TargetFps = _targetFps,
+            FrameGen = _fgSeconds.Count == 0 ? null : _fgSeconds.MaxBy(p => p.Value).Key,
+            Rsr = _gfxSeconds > 0 ? _rsrSeconds >= _gfxSeconds / 2 : null,
+            Sharpening = _gfxSeconds > 0 ? _sharpSeconds >= _gfxSeconds / 2 : null,
+            Resolution = _resSeconds.Count == 0 ? null : _resSeconds.MaxBy(p => p.Value).Key,
+            NativeResolution = _native,
             FpsByTdp = _fpsByTdp.Count == 0 ? null : _fpsByTdp
                 .Select(p => new TdpFpsBucket
                 {

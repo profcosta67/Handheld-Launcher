@@ -387,6 +387,8 @@
                 <Button x:Name="BtnSharpen" Content="Nitidez" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="sharpen" />
                 <Button x:Name="BtnChill" Content="Chill" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="chill" />
               </UniformGrid>
+              <Button x:Name="BtnGfxAllOff" Content="Desligar tudo" Classes="pill" Margin="3,8,3,0" HorizontalAlignment="Stretch"
+                      Click="OnAmdFeatureClick" Tag="all-off" />
               <TextBlock x:Name="TxtGraphicsStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
                          Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                          HorizontalAlignment="Center" TextAlignment="Center" />

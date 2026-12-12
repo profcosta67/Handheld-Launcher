@@ -34,4 +34,16 @@ public class GameInsightTests
         Assert.StartsWith("30 FPS com ~18 W", i.Text);
         Assert.Contains("quase não ganha FPS", i.Text);
     }
+
+    [Fact]
+    public void SuggestsLosslessWhenAmdCannotHelpAndRsrOnHighResolution()
+    {
+        var a = S(1, (35, 28, 900), (30, 27, 900));
+        var b = S(2, (35, 28, 900));
+        foreach (var x in new[] { a, b }) { x.AvgFps = 28; x.LowFps = 20; x.FrameGen = "amd"; x.Resolution = "2560x1440"; x.NativeResolution = "2560x1440"; }
+        var i = GameInsight.Build(new[] { a, b }, 35)!;
+        Assert.Equal("lossless", i.SuggestedAction);
+        Assert.Contains(i.Suggestions, s => s.Action == "rsr1080");
+        Assert.Contains("experimente:", i.Text);
+    }
 }

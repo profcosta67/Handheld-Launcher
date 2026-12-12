@@ -180,7 +180,7 @@ public partial class QsPanel : UserControl
         _cards.Add(AmdCard);
         _cards.Add(CaptureCard);
         _losslessButtons.AddRange(new[] { BtnFgOff, BtnFgAmd, BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
-        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill });
+        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill, BtnGfxAllOff });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
@@ -838,6 +838,7 @@ public partial class QsPanel : UserControl
         BtnLosslessToggle.Classes.Set("active", _losslessOn);
         BtnFgAmd.IsEnabled = afmfAvailable;
         foreach (var b in _amdButtons) b.IsEnabled = amdAvailable;
+        BtnGfxAllOff.IsEnabled = true;   // 0.31: desliga também a geração de quadros (Lossless)
         BtnAntiLag.Classes.Set("active", state.AntiLag);
         BtnSharpen.Classes.Set("active", state.Sharpening);
         BtnRsr.Classes.Set("active", state.Rsr);
@@ -1184,14 +1185,17 @@ public partial class QsPanel : UserControl
     // ---- 0.31: dica do jogo ----
     private readonly List<Button> _insightNav = new();
     private int? _insightTarget;
+    private string? _insightAction;
+    public event EventHandler<string>? InsightActionRequested;
 
-    /// <summary>Dica do jogo aberto (null = sem dica ainda). <paramref name="targetFps"/> é o que o Aplicar usa.</summary>
-    public void SetInsight(string? text, int? targetFps)
+    /// <summary>Dica do jogo aberto (null = sem dica ainda). Aplicar usa a meta e a primeira sugestão de gráficos.</summary>
+    public void SetInsight(string? text, int? targetFps, string? action = null)
     {
         _insightTarget = targetFps;
+        _insightAction = action;
         var show = !string.IsNullOrWhiteSpace(text) && _runningGameId is not null;
         TxtInsight.Text = text ?? "";
-        BtnInsightApply.IsVisible = targetFps is > 0;
+        BtnInsightApply.IsVisible = targetFps is > 0 || action is not null;
         if (show) _hiddenByFeature.Remove(14); else _hiddenByFeature.Add(14);
         InsightCard.IsVisible = show && _tab == 0;
     }
@@ -1201,11 +1205,15 @@ public partial class QsPanel : UserControl
     /// <summary>Aplica a dica: modo inteligente com a meta da dica e o FPS travado nela (e a receita acompanha).</summary>
     private void ApplyInsight()
     {
-        if (_insightTarget is not { } fps || _runningGameId is null) return;
-        HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Dica do jogo aplicada em '{_runningGameTitle}': inteligente, meta {fps}, travar {fps}.");
-        SetSmartTdpTargetFps(fps);
-        if (!_smartOn) SetSmartTdp(true);
-        SetFpsLimit(fps);
+        if (_runningGameId is null) return;
+        HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Dica do jogo aplicada em '{_runningGameTitle}': meta {(_insightTarget?.ToString() ?? "-")}, gráficos {(_insightAction ?? "-")}.");
+        if (_insightTarget is { } fps)
+        {
+            SetSmartTdpTargetFps(fps);
+            if (!_smartOn) SetSmartTdp(true);
+            SetFpsLimit(fps);
+        }
+        if (_insightAction is { } action) InsightActionRequested?.Invoke(this, action);
         TxtInsight.Text += " — aplicada.";
     }
 

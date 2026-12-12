@@ -111,6 +111,8 @@ internal sealed class SessionDiaryRecorder : IDisposable
         catch (Exception ex) { DebugLog.Swallowed(ex); }
 
         _session.Add(seconds, battery.OnAc, battery.Watts, battery.Percent, fps, tdp, smart, target);
+        var g = GameSessionInfo.Graphics;
+        if (g is not null) _session.NoteGraphics(seconds, g.FrameGen, g.Rsr, g.Sharpening, g.Resolution, g.NativeResolution);
     }
 
     private void Finish()

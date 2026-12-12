@@ -69,6 +69,11 @@ internal static class GameSessionInfo
         set => _smartTdpWatts = value;
     }
 
+    /// <summary>0.31: estado dos gráficos (atualizado pelo QS) para o diário.</summary>
+    public sealed record GraphicsSnapshot(string FrameGen, bool Rsr, bool Sharpening, string? Resolution, string? NativeResolution);
+    private static volatile GraphicsSnapshot? _graphics;
+    public static GraphicsSnapshot? Graphics { get => _graphics; set => _graphics = value; }
+
     private static volatile string? _runningGameId;
 
     /// <summary>0.30: id do jogo aberto (biblioteca); null sem jogo.</summary>

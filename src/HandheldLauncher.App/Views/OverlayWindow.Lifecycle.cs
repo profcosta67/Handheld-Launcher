@@ -481,6 +481,25 @@ public partial class OverlayWindow
             DispatcherTimer.RunOnce(RefreshQsRefreshRates, TimeSpan.FromMilliseconds(1500));   // os Hz mudam com a resolução
         };
         NewQsPanel.RefreshRateRequested += (_, hz) => ApplyRefreshFromQs(hz);
+        // 0.31: "Aplicar" da dica do jogo — a sugestão de gráficos.
+        NewQsPanel.InsightActionRequested += async (_, action) =>
+        {
+            try
+            {
+                switch (action)
+                {
+                    case "amd": await RequestFrameGenAsync(HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd); break;
+                    case "lossless": await RequestFrameGenAsync(HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless); break;
+                    case "sharpen": await RequestAmdFeatureAsync("sharpen"); break;
+                    case "rsr1080":
+                        ApplyResolutionFromQs("1920x1080");
+                        await System.Threading.Tasks.Task.Delay(1500);
+                        await RequestAmdFeatureAsync("rsr");
+                        break;
+                }
+            }
+            catch (Exception ex) { DebugLog.Write($"[QS] Dica do jogo: não consegui aplicar '{action}': {ex.Message}"); }
+        };
         NewQsPanel.FanRequested += (_, button) => OnFanClick(button, new RoutedEventArgs());
         NewQsPanel.ColorRequested += (_, button) => OnColorClick(button, new RoutedEventArgs());
         NewQsPanel.MultiplierRequested += (_, button) => OnMultiplierClick(button, new RoutedEventArgs());
@@ -615,7 +634,7 @@ public partial class OverlayWindow
         // 0.31: dica do jogo aberto (diário cruzado).
         var insightGame = HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId;
         var insight = insightGame is null ? null : HandheldLauncher.App.Platform.GameEnergyCache.Get(insightGame)?.Insight;
-        NewQsPanel.SetInsight(insight?.Text, insight?.TargetFps);
+        NewQsPanel.SetInsight(insight?.Text, insight?.TargetFps, insight?.SuggestedAction);
     }
 
     /// <summary>

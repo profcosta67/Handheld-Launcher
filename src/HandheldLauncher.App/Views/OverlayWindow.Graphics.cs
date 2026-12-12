@@ -77,6 +77,7 @@ public partial class OverlayWindow
             SmartFpsLimit = limit,
             GameFrameGen = gameFg,
         };
+        PublishGraphicsSnapshot();
 
         FrameGenStatus.Source = _gfx.FrameGen;   // indicador "FG" do HUD
 
@@ -119,6 +120,7 @@ public partial class OverlayWindow
             "fsr4" => GraphicsFeature.Fsr4,
             "chill" => GraphicsFeature.Chill,
             "up-off" => GraphicsFeature.Rsr,   // "Sem ampliação": desliga RSR e FSR 4.1
+            "all-off" => GraphicsFeature.Rsr,  // 0.31: "Desligar tudo": geração de quadros e todos os recursos AMD
             _ => (GraphicsFeature?)null,
         };
         if (feature is null) return;
@@ -128,7 +130,15 @@ public partial class OverlayWindow
             await RefreshGraphicsAsync();
             GraphicsPolicy.Decision decision;
             bool on;
-            if (tag == "up-off")
+            if (tag == "all-off")
+            {
+                on = false;
+                decision = new GraphicsPolicy.Decision(true, _gfx with
+                {
+                    FrameGen = FrameGenSource.Off, AntiLag = false, Sharpening = false, Rsr = false, Fsr4 = false, Chill = false,
+                }, Array.Empty<string>());
+            }
+            else if (tag == "up-off")
             {
                 on = false;
                 decision = new GraphicsPolicy.Decision(true, _gfx with { Rsr = false, Fsr4 = false }, Array.Empty<string>());
@@ -169,6 +179,19 @@ public partial class OverlayWindow
     }
 
     /// <summary>Leva o driver/Lossless de <paramref name="from"/> para <paramref name="to"/>. Devolve avisos de falha.</summary>
+    /// <summary>0.31: o diário anota os gráficos de cada partida (para a dica do jogo).</summary>
+    private void PublishGraphicsSnapshot()
+    {
+        try
+        {
+            var (res, _) = ReadDisplay();
+            GameSessionInfo.Graphics = new GameSessionInfo.GraphicsSnapshot(
+                _gfx.FrameGen switch { FrameGenSource.Amd => "amd", FrameGenSource.Lossless => "lossless", _ => "off" },
+                _gfx.Rsr, _gfx.Sharpening, res, DisplayIdentity.CurrentKey());
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+
     private async Task<List<string>> ApplyGraphicsAsync(GraphicsState from, GraphicsState to)
     {
         var failures = new List<string>();
