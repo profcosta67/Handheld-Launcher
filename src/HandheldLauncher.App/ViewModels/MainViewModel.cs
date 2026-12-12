@@ -243,6 +243,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     OnPropertyChanged(nameof(PeakCpuTemperatureText));
                 }
                 HealthAlerts.OnTemperatureSample(temp.Value);
+                HandheldLauncher.App.Platform.GameSessionInfo.CpuTemperatureC = temp.Value;   // 0.31: diário
             }
 
             // v0.20 — Watts CPU/GPU via HWiNFO Shared Memory. ExtractMetrics

@@ -59,6 +59,13 @@ public sealed record GameInsight(
             parts.Add($"não segura 30 FPS — no máximo ~{guide.MaxFps:0} FPS com {guide.MaxFpsWatts} W");
         if (plateau is { } p && (best?.Watts is null || p >= best.Watts)) parts.Add($"acima de {p} W quase não ganha FPS");
         if (stability.Length > 0) parts.Add(stability);
+        // Temperatura (média das últimas partidas com leitura).
+        var temps = measured.OrderBy(s => s.StartedUtc).TakeLast(5).Where(s => s.AvgCpuTempC is > 0).Select(s => s.AvgCpuTempC!.Value).ToList();
+        if (temps.Count > 0)
+        {
+            var t = temps.Average();
+            parts.Add(t >= 90 ? $"esquenta muito (~{t:0} °C): baixe o TDP" : t >= 80 ? $"quente (~{t:0} °C)" : $"~{t:0} °C");
+        }
 
         var suggestions = Suggest(measured, best?.TargetFps);
         if (suggestions.Count > 0) parts.Add("experimente: " + string.Join(", ", suggestions.Select(x => x.Text)));

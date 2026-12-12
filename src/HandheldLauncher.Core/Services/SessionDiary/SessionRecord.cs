@@ -39,6 +39,8 @@ public sealed class SessionRecord
     public bool? Sharpening { get; set; }
     public string? Resolution { get; set; }        // "2560x1440"
     public string? NativeResolution { get; set; }  // maior modo da tela usada
+    public double? AvgCpuTempC { get; set; }
+    public double? PeakCpuTempC { get; set; }
 }
 
 /// <summary>O que o diário sabe sobre o consumo de um jogo.</summary>

@@ -94,6 +94,17 @@ public sealed class SessionAccumulator
         if (!string.IsNullOrEmpty(nativeResolution)) _native = nativeResolution;
     }
 
+    private double _tempSeconds, _tempSum, _tempPeak;
+
+    /// <summary>0.31: temperatura da CPU neste trecho (0 = sem leitura).</summary>
+    public void NoteTemperature(double seconds, double celsius)
+    {
+        if (seconds <= 0 || seconds > 600 || celsius is <= 20 or > 120) return;
+        _tempSeconds += seconds;
+        _tempSum += celsius * seconds;
+        if (celsius > _tempPeak) _tempPeak = celsius;
+    }
+
     public SessionRecord Build(DateTime endedUtc)
     {
         double? avgFps = null, lowFps = null;
@@ -127,6 +138,8 @@ public sealed class SessionAccumulator
             Sharpening = _gfxSeconds > 0 ? _sharpSeconds >= _gfxSeconds / 2 : null,
             Resolution = _resSeconds.Count == 0 ? null : _resSeconds.MaxBy(p => p.Value).Key,
             NativeResolution = _native,
+            AvgCpuTempC = _tempSeconds > 0 ? Math.Round(_tempSum / _tempSeconds, 0) : null,
+            PeakCpuTempC = _tempSeconds > 0 ? Math.Round(_tempPeak, 0) : null,
             FpsByTdp = _fpsByTdp.Count == 0 ? null : _fpsByTdp
                 .Select(p => new TdpFpsBucket
                 {

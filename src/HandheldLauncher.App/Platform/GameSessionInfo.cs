@@ -74,6 +74,10 @@ internal static class GameSessionInfo
     private static volatile GraphicsSnapshot? _graphics;
     public static GraphicsSnapshot? Graphics { get => _graphics; set => _graphics = value; }
 
+    private static double _cpuTemp;
+    /// <summary>0.31: última temperatura da CPU lida (°C; 0 = sem leitura).</summary>
+    public static double CpuTemperatureC { get => Volatile.Read(ref _cpuTemp); set => Volatile.Write(ref _cpuTemp, value); }
+
     private static volatile string? _runningGameId;
 
     /// <summary>0.30: id do jogo aberto (biblioteca); null sem jogo.</summary>
