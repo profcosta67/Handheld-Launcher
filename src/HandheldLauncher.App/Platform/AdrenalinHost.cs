@@ -205,7 +205,7 @@ internal static class AdrenalinHost
                 if (n > 0 && doneAt == 0)
                 {
                     doneAt = Environment.TickCount64;
-                    until = Math.Min(until, doneAt + 4000);
+                    until = Math.Min(Math.Max(until, doneAt + 20_000), doneAt + 20_000);   // 12/12: ele se mostrava de novo ao terminar de carregar
                     DebugLog.Write("[AMD] Janela do Adrenalin minimizada.");
                 }
                 Thread.Sleep(200);
