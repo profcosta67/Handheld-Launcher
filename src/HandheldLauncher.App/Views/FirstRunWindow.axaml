@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HandheldLauncher.App.Views.FirstRunWindow"
+        Title="Boas-vindas"
+        Width="640" Height="600"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Background="{StaticResource BackgroundBrush}">
+
+  <!--
+    0.31: assistente de primeira execução. Só aparece numa instalação nova (settings.json
+    criado agora) ou quando a pessoa pede de novo em Configurações. Três páginas, tudo
+    navegável pelo controle (DialogGamepadNavigator): ↑/↓ andam, A escolhe, B pula.
+  -->
+
+  <Window.Styles>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="Button.pill"><Setter Property="FocusAdorner"><Template><Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="15" Margin="1"/></Template></Setter></Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28,24,28,22">
+
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16">
+      <TextBlock x:Name="TxtStep" Classes="subtle" FontSize="{DynamicResource TextCaption}" Text="1 de 3" />
+      <TextBlock x:Name="TxtTitle" Classes="gameTitle" FontSize="{DynamicResource TextTitle}" Text="Boas-vindas ao Handheld Launcher" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" CornerRadius="{DynamicResource RadiusMedium}" Padding="18">
+      <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Panel>
+
+          <!-- 1: controles -->
+          <StackPanel x:Name="PageWelcome" Spacing="10">
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"
+                       Text="Seus jogos da Steam, Epic, GOG, Xbox e emuladores aparecem sozinhos numa biblioteca só. Tudo funciona pelo controle:" />
+            <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,4,0,0">
+              <TextBlock Grid.Row="0" Grid.Column="0" FontWeight="SemiBold" Text="Direcional" Margin="0,3" />
+              <TextBlock Grid.Row="0" Grid.Column="1" TextWrapping="Wrap" Text="anda pela tela" Margin="0,3" />
+              <TextBlock Grid.Row="1" Grid.Column="0" FontWeight="SemiBold" Text="A / B" Margin="0,3" />
+              <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Text="abre e confirma / volta" Margin="0,3" />
+              <TextBlock Grid.Row="2" Grid.Column="0" FontWeight="SemiBold" Text="LB / RB" Margin="0,3" />
+              <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Text="trocam de aba" Margin="0,3" />
+              <TextBlock Grid.Row="3" Grid.Column="0" FontWeight="SemiBold" Text="X" Margin="0,3" />
+              <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Text="página do jogo" Margin="0,3" />
+              <TextBlock Grid.Row="4" Grid.Column="0" FontWeight="SemiBold" Text="Y" Margin="0,3" />
+              <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Text="central de controle (Wi-Fi, Bluetooth)" Margin="0,3" />
+              <TextBlock Grid.Row="5" Grid.Column="0" FontWeight="SemiBold" Text="Start" Margin="0,3" />
+              <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Text="menu do launcher e Configurações" Margin="0,3" />
+              <TextBlock Grid.Row="6" Grid.Column="0" FontWeight="SemiBold" Text="L3 + R3" Margin="0,3" />
+              <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Text="dentro do jogo, abre o Quick Settings (TDP, FPS, gráficos, tela)" Margin="0,3" />
+            </Grid>
+          </StackPanel>
+
+          <!-- 2: preferências -->
+          <StackPanel x:Name="PagePrefs" Spacing="10" IsVisible="False">
+            <TextBlock Text="Como você vai usar?" Classes="label" />
+            <RadioButton x:Name="RadioHandheld" GroupName="FirstRunMode" Content="No portátil (tela cheia, abre com o Windows)" />
+            <RadioButton x:Name="RadioDesktop" GroupName="FirstRunMode" Content="No PC (janela comum, sem abrir sozinho)" />
+
+            <TextBlock Text="Estilo do Quick Settings" Classes="label" Margin="0,8,0,0" />
+            <ComboBox x:Name="ComboQsStyle" HorizontalAlignment="Stretch" Height="36" SelectedIndex="0">
+              <ComboBoxItem Content="Abas (Desempenho, Gráficos, Tela)" />
+              <ComboBoxItem Content="Lista (tudo numa coluna, por seção)" />
+              <ComboBoxItem Content="Resumo (FPS, energia, temperatura e bateria no topo)" />
+            </ComboBox>
+
+            <CheckBox x:Name="CheckSounds" Content="Sons ao navegar" Margin="0,8,0,0" />
+            <CheckBox x:Name="CheckBatteryAnimations" Content="Desligar animações fora da tomada (economiza bateria)" />
+            <CheckBox x:Name="CheckChargerAlert" Content="Avisar durante o jogo quando o carregador desconectar" />
+            <TextBlock Classes="subtle" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="Tudo isso muda depois em Configurações." />
+          </StackPanel>
+
+          <!-- 3: pronto -->
+          <StackPanel x:Name="PageDone" Spacing="10" IsVisible="False">
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}"
+                       Text="Pronto. Algumas coisas que valem saber:" />
+            <TextBlock TextWrapping="Wrap" Text="• Depois de duas partidas de um jogo, o launcher sugere o melhor TDP e meta de FPS para ele (a Dica do jogo), na página do jogo e no Quick Settings." />
+            <TextBlock TextWrapping="Wrap" Text="• No Quick Settings, Salvar configurações guarda uma receita para o jogo: TDP, FPS e gráficos voltam sozinhos na próxima vez." />
+            <TextBlock TextWrapping="Wrap" Text="• Capas melhores e conquistas da Steam pedem chaves opcionais em Configurações." />
+            <TextBlock TextWrapping="Wrap" Text="• A Central de Ajuda (no menu Start) explica cada parte." />
+          </StackPanel>
+
+        </Panel>
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,16,0,0">
+      <Button Grid.Column="0" x:Name="BtnSkip" Classes="pill" Content="Pular" Click="OnSkipClick" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+        <Button x:Name="BtnBack" Classes="pill" Content="Voltar" Click="OnBackClick" IsVisible="False" />
+        <Button x:Name="BtnSettings" Classes="pill" Content="Abrir Configurações" Click="OnSettingsClick" IsVisible="False" />
+        <Button x:Name="BtnNext" Classes="pill primary" Content="Próximo" Click="OnNextClick" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

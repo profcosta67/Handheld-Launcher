@@ -807,7 +807,8 @@ public partial class MainWindow : Window
         try
         {
             var settings = AppSettingsStore.Load();
-            if (vm.UpdatesInstalled && !settings.ModeChosen && !settings.KioskMode) Dispatcher.UIThread.Post(() => _ = OpenSettingsDialogAsync(vm), DispatcherPriority.Background);
+            if (!settings.FirstRunDone) Dispatcher.UIThread.Post(() => _ = OpenFirstRunDialogAsync(vm), DispatcherPriority.Background);
+            else if (vm.UpdatesInstalled && !settings.ModeChosen && !settings.KioskMode) Dispatcher.UIThread.Post(() => _ = OpenSettingsDialogAsync(vm), DispatcherPriority.Background);
         }
         catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
     }

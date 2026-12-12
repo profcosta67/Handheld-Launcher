@@ -163,6 +163,26 @@ public partial class MainWindow : Window
         else DebugLog.Write($"[RECEITA] Não consegui gravar as notas de '{game.Title}'.");
     }
 
+    /// <summary>0.31: assistente de primeira execução (só numa instalação nova ou a pedido nas Configurações).</summary>
+    private async Task OpenFirstRunDialogAsync(MainViewModel vm)
+    {
+        if (_activeDialog is not null) return;
+        var dialog = new FirstRunWindow(); _activeDialog = dialog;
+        bool openSettings;
+        try { openSettings = await dialog.ShowDialog<bool>(this); }
+        finally { _activeDialog = null; }
+        try
+        {
+            var settings = AppSettingsStore.Load();
+            settings.FirstRunDone = true;
+            AppSettingsStore.Save(settings);
+            ApplyAppearance(vm, settings);   // sons/animações escolhidos já valem
+        }
+        catch (Exception ex) { DebugLog.Write($"[PRIMEIRA EXECUÇÃO] Não consegui marcar como concluído: {ex.Message}"); }
+        if (openSettings) await OpenSettingsDialogAsync(vm);
+        else ShowPendingUpdatePrompt(vm);
+    }
+
     private async Task OpenSettingsDialogAsync(MainViewModel vm)
     {
         var settingsVm = new SettingsViewModel(_syncthingService);

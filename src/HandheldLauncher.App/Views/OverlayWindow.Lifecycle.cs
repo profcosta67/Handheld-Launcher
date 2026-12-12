@@ -601,6 +601,7 @@ public partial class OverlayWindow
     /// <summary>Refresca o estado visível do painel novo a cada abertura.</summary>
     private void RefreshNewQsPanel()
     {
+        try { NewQsPanel.SetStyle(AppSettingsStore.Load().QsStyle); } catch { }
         NewQsPanel.SetBrightness((int)Math.Round(BrightnessSlider?.Value ?? 70));
         NewQsPanel.SetScreenInfo(TxtScreenInfo?.Text ?? "—");
         NewQsPanel.SetBattery(_viewModel.BatteryStatusText);

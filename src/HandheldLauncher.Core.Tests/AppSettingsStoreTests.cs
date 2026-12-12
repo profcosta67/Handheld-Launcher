@@ -185,4 +185,29 @@ public class AppSettingsStoreTests
             CleanUp(path);
         }
     }
+
+    [Fact]
+    public void FirstRun_NewInstallShowsWizard_OldSettingsDoNot()
+    {
+        var fresh = TempSettingsPath();
+        var old = TempSettingsPath();
+        try
+        {
+            Assert.False(AppSettingsStore.Load(fresh).FirstRunDone);   // instalação nova
+            Assert.False(AppSettingsStore.Load(fresh).FirstRunDone);   // continua até concluir
+
+            Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+            File.WriteAllText(old, "{ \"KioskMode\": true }");      // settings.json de versão anterior
+            Assert.True(AppSettingsStore.Load(old).FirstRunDone);
+
+            var s = AppSettingsStore.Load(fresh);
+            s.FirstRunDone = true;
+            s.QsStyle = 2;
+            AppSettingsStore.Save(s, fresh);
+            var back = AppSettingsStore.Load(fresh);
+            Assert.True(back.FirstRunDone);
+            Assert.Equal(2, back.QsStyle);
+        }
+        finally { CleanUp(fresh); CleanUp(old); }
+    }
 }

@@ -220,6 +220,13 @@
             <Border Classes="settingsCard">
               <StackPanel Spacing="8">
                 <TextBlock Text="Layout e Comportamento" Classes="sectionTitle" />
+                <TextBlock Text="Estilo do Quick Settings" Classes="label"/>
+                <ComboBox SelectedIndex="{Binding QsStyleIndex}" HorizontalAlignment="Stretch" Height="36">
+                  <ComboBoxItem Content="Abas (Desempenho, Gráficos, Tela)" />
+                  <ComboBoxItem Content="Lista (tudo numa coluna, por seção)" />
+                  <ComboBoxItem Content="Resumo (FPS, energia, temperatura e bateria no topo)" />
+                </ComboBox>
+                <CheckBox IsChecked="{Binding ShowFirstRunAgain}" Content="Mostrar o assistente de boas-vindas na próxima abertura" Margin="0,4,0,0" />
                 <TextBlock Text="Layout da Biblioteca" Classes="label"/>
                 <ComboBox SelectedIndex="{Binding LayoutIndex}" IsEnabled="{Binding !IsCartoonThemeActive}" HorizontalAlignment="Stretch" Height="36">
                   <ComboBoxItem Content="Fileira horizontal (rola pros lados)" />

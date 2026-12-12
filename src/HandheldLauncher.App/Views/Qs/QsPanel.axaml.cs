@@ -311,7 +311,7 @@ public partial class QsPanel : UserControl
     {
         TxtElevationWarning.Text = message;
         _elevationWarningWanted = true;
-        ElevationWarning.IsVisible = _tab == 0;
+        ElevationWarning.IsVisible = InView(4);
     }
 
     public void SetScreenInfo(string text) => TxtScreenInfo.Text = text;
@@ -376,6 +376,7 @@ public partial class QsPanel : UserControl
         try { fps = FpsProvider?.Invoke(); } catch { }
         TxtHeaderFps.Text = fps is { } v && v > 0 ? $"{Math.Round(v):0}" : "";
         TxtHeaderFpsUnit.Text = fps is { } w && w > 0 ? "FPS" : "";
+        RefreshSummary();
     }
 
     // ---- 0.30: abas (Desempenho, Gráficos, Tela, Sistema) ----
@@ -396,16 +397,55 @@ public partial class QsPanel : UserControl
     {
         _tab = ((index % TabGroups.Length) + TabGroups.Length) % TabGroups.Length;
         for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
-        var visible = new HashSet<int>(TabGroups[_tab]);
         for (var g = 0; g < _cards.Count; g++)
-            if (!IsFixedGroup(g)) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
-        ElevationWarning.IsVisible = _tab == 0 && _elevationWarningWanted;
-        QsScroll.Offset = new Avalonia.Vector(0, 0);
+            if (!IsFixedGroup(g)) _cards[g].IsVisible = InView(g) && CardAllowed(g);
+        ElevationWarning.IsVisible = InView(4) && _elevationWarningWanted;
         _subOpen = false;
         _subIndex = 0;
+        if (IsListStyle)
+        {
+            // Lista/Resumo: LB/RB pulam de seção; a rolagem acompanha o cartão focado.
+            if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
+                _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
+            if (!focusContent) QsScroll.Offset = new Avalonia.Vector(0, 0);
+            RefreshFocusVisual();
+            return;
+        }
+        QsScroll.Offset = new Avalonia.Vector(0, 0);
         if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
             _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
         RefreshFocusVisual();
+    }
+
+    // ---- 0.31: estilo do QS (Configurações → Aparência) ----
+    private int _style;
+    private bool IsListStyle => _style is 1 or 2;
+
+    /// <summary>O cartão aparece no estilo atual? (Abas: só os da aba; Lista/Resumo: todos.)</summary>
+    private bool InView(int group) => IsListStyle || TabGroups[_tab].Contains(group);
+
+    /// <summary>0 Abas, 1 Lista, 2 Resumo. Chamado a cada abertura com o valor das Configurações.</summary>
+    public void SetStyle(int style)
+    {
+        style = Math.Clamp(style, 0, 2);
+        if (style == _style) return;
+        _style = style;
+        TabBarHost.IsVisible = !IsListStyle;
+        SecPerf.IsVisible = SecGfx.IsVisible = SecScreen.IsVisible = IsListStyle;
+        SummaryStrip.IsVisible = _style == 2;
+        RefreshSummary();
+        SelectTab(0, focusContent: false);
+    }
+
+    /// <summary>Resumo: FPS, watts, temperatura e bateria (atualiza junto com o FPS do cabeçalho).</summary>
+    private void RefreshSummary()
+    {
+        if (_style != 2) return;
+        TxtSumFps.Text = string.IsNullOrEmpty(TxtHeaderFps.Text) ? "—" : TxtHeaderFps.Text;
+        TxtSumWatts.Text = string.IsNullOrWhiteSpace(TxtTdp.Text) ? "—" : TxtTdp.Text;
+        var temp = HandheldLauncher.App.Platform.GameSessionInfo.CpuTemperatureC;
+        TxtSumTemp.Text = temp > 0 ? $"{Math.Round(temp):0} °C" : "—";
+        TxtSumBattery.Text = string.IsNullOrWhiteSpace(TxtBattery.Text) ? "—" : TxtBattery.Text;
     }
 
     /// <summary>Cartões que o código antigo esconde (ex.: Lossless fora do Windows, receita sem jogo) continuam escondidos.</summary>
@@ -417,7 +457,8 @@ public partial class QsPanel : UserControl
     private List<int> NavOrder()
     {
         var order = new List<int> { 0, VolumeGroup, CaptureGroup };
-        order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
+        if (IsListStyle) order.AddRange(TabGroups.SelectMany(t => t).Where(g => _cards[g].IsVisible));
+        else order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
         order.Add(_cards.Count);
         return order;
     }
@@ -1197,7 +1238,7 @@ public partial class QsPanel : UserControl
         TxtInsight.Text = text ?? "";
         BtnInsightApply.IsVisible = targetFps is > 0 || action is not null;
         if (show) _hiddenByFeature.Remove(14); else _hiddenByFeature.Add(14);
-        InsightCard.IsVisible = show && _tab == 0;
+        InsightCard.IsVisible = show && InView(14);
     }
 
     private void OnInsightApplyClick(object? sender, RoutedEventArgs e) => ApplyInsight();
@@ -1239,7 +1280,7 @@ public partial class QsPanel : UserControl
             }
         }
         foreach (var b in _refreshButtons) b.Classes.Set("active", Equals(b.Tag, current.ToString()));
-        RefreshCard.IsVisible = _tab == 2 && rates.Count > 1;
+        RefreshCard.IsVisible = InView(13) && rates.Count > 1;
         if (rates.Count > 1) _hiddenByFeature.Remove(13); else _hiddenByFeature.Add(13);
     }
 
