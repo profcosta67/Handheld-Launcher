@@ -30,3 +30,21 @@ public class FpsLimitStoreTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 }
+
+public class SmartTdpTargetStoreClearAllTests
+{
+    [Fact]
+    public void ClearAllRemovesEveryGameTarget()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"targets-{Guid.NewGuid():N}.json");
+        try
+        {
+            var s = new HandheldLauncher.Core.Services.SmartTdp.SmartTdpTargetStore(path);
+            s.Set("a", "A", 30); s.Set("b", "B", 60);
+            Assert.Equal(2, s.ClearAll());
+            Assert.Null(s.Get("a"));
+            Assert.Null(new HandheldLauncher.Core.Services.SmartTdp.SmartTdpTargetStore(path).Get("b"));
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+}

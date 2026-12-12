@@ -81,6 +81,15 @@ public sealed class SmartTdpTargetStore
         }
     }
 
+    /// <summary>0.30: todos os jogos voltam à meta padrão. Devolve quantos tinham meta própria.</summary>
+    public int ClearAll()
+    {
+        List<(string Id, string Title)> ids;
+        lock (_gate) ids = Load().Select(kv => (kv.Key, kv.Value.Title)).ToList();
+        foreach (var (id, title) in ids) Set(id, title, null);
+        return ids.Count;
+    }
+
     private Dictionary<string, SmartTdpGameTarget> Load()
     {
         if (_entries is not null) return _entries;

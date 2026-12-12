@@ -331,7 +331,21 @@
               </StackPanel>
             </Border>
 
-            <!-- v0.27: o TDP inteligente e a meta de FPS saíram daqui: ficam só no Quick Settings. -->
+            <!-- v0.27: o TDP inteligente e a meta de FPS ficam no Quick Settings.
+                 0.30: os dois "limpar" (Resetar e Padrão) saíram do QS e vieram para cá. -->
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="8">
+                <TextBlock Text="TDP inteligente" Classes="sectionTitle" />
+                <TextBlock Text="A meta de FPS e o limite de FPS ficam no Quick Settings. Aqui ficam as limpezas."
+                           Classes="subtle" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                  <Button x:Name="BtnSmartForget" Classes="pill" Content="Esquecer o TDP aprendido" Click="OnSmartForgetClick" />
+                  <Button x:Name="BtnSmartTargetsDefault" Classes="pill" Content="Todos os jogos na meta padrão" Click="OnSmartTargetsDefaultClick" />
+                </StackPanel>
+                <TextBlock x:Name="TxtSmartMaintenance" Text="Esquecer: cada jogo volta a procurar o TDP do zero. Meta padrão: os jogos deixam a meta própria e seguem a padrão."
+                           Classes="subtle" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
             <Border Classes="settingsCard">
               <StackPanel Spacing="8">
                 <TextBlock Text="Overlay (Quick Settings)" Classes="sectionTitle" />
