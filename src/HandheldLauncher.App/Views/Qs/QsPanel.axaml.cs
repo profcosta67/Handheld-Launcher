@@ -101,10 +101,16 @@ public partial class QsPanel : UserControl
     {
         RecipeHost.Children.Clear();
         _recipeButtons.Clear();
-        _recipeSaveButton = MakeChip("💾", "Salvar receita");
+        _recipeSaveButton = MakeChip("💾", "Deste jogo");
         _recipeSaveButton.Click += (_, _) => RequestSaveRecipe();
         _recipeButtons.Add(_recipeSaveButton);
         RecipeHost.Children.Add(_recipeSaveButton);
+        // 0.31: receita padrão — vale para jogos sem receita própria (funciona sem jogo aberto).
+        var defaultButton = MakeChip("💾", "Padrão");
+        defaultButton.Tag = "default";
+        defaultButton.Click += (_, _) => SaveDefaultRecipeRequested?.Invoke(this, EventArgs.Empty);
+        _recipeButtons.Add(defaultButton);
+        RecipeHost.Children.Add(defaultButton);
         RefreshRecipeCard();
     }
 
@@ -118,8 +124,8 @@ public partial class QsPanel : UserControl
     {
         if (TxtRecipeStatus is null) return;
         TxtRecipeStatus.Text = _runningGameId is null
-            ? "Com um jogo aberto, salva o que está ligado aqui como a receita dele."
-            : $"Salva o que está ligado agora como a receita de {_runningGameTitle}.";
+            ? "Padrão: salva o que está ligado aqui para os jogos sem receita. Com um jogo aberto, salve também a dele."
+            : $"Deste jogo: receita de {_runningGameTitle} (no monitor vira a receita desta tela). Padrão: jogos sem receita.";
     }
 
     // O TDP demora ~500 ms a aplicar no EC: só mandamos depois de o dedo parar.
@@ -247,6 +253,7 @@ public partial class QsPanel : UserControl
     public event EventHandler<int>? HudPresetRequested;
     /// <summary>0.29: "Salvar como receita deste jogo".</summary>
     public event EventHandler? SaveRecipeRequested;
+    public event EventHandler? SaveDefaultRecipeRequested;
 
     public string? RunningGameId => _runningGameId;
     public string RunningGameTitle => _runningGameTitle;
@@ -1506,7 +1513,9 @@ public partial class QsPanel : UserControl
                     PowerPlanRequested?.Invoke(this, _powerPlanButtons[index].Tag?.ToString() ?? string.Empty);
                 break;
             case 10:
-                RequestSaveRecipe();
+                if (index >= 0 && index < _recipeButtons.Count && Equals(_recipeButtons[index].Tag, "default"))
+                    SaveDefaultRecipeRequested?.Invoke(this, EventArgs.Empty);
+                else RequestSaveRecipe();
                 break;
             case 12:
                 ToggleFpsLimitCard();

@@ -507,7 +507,17 @@ public partial class OverlayWindow
             var saved = SaveCurrentAsRecipe(gameId, title);
             NewQsPanel.SetRecipeStatus(saved is null
                 ? "Não consegui salvar a receita agora."
-                : $"✅ Receita salva. Ela será aplicada na próxima vez que você abrir {title}.");
+                : LastSaveWasScreen
+                    ? $"✅ Receita desta tela salva. {title} vai usá-la sempre que abrir nesta tela (as outras telas seguem a receita normal)."
+                    : $"✅ Receita salva. Ela será aplicada na próxima vez que você abrir {title}.");
+        };
+        // 0.31: receita padrão (jogos sem receita própria).
+        NewQsPanel.SaveDefaultRecipeRequested += (_, _) =>
+        {
+            var saved = SaveCurrentAsDefaultRecipe();
+            NewQsPanel.SetRecipeStatus(saved is null
+                ? "Não consegui salvar a receita padrão agora."
+                : "✅ Receita padrão salva. Vale para todo jogo que não tem receita própria.");
         };
         NewQsPanel.CloseRequested += (_, _) =>
         {

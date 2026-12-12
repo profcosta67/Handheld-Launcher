@@ -195,15 +195,21 @@ public partial class OverlayWindow
     /// <summary>0.30: jogo da receita que ficou aplicada (diário no disco), ou null.</summary>
     public string? PendingRecipeGameId() { try { return Recipes.Pending()?.GameId; } catch { return null; } }
 
-    public RecipeReport? ApplyRecipeFor(string gameId, string title)
+    /// <summary>0.31: qual receita valeu na última abertura (jogo, desta tela/dock ou padrão).</summary>
+    public RecipeResolver.Kind LastRecipeKind { get; private set; }
+
+    public RecipeReport? ApplyRecipeFor(string gameId, string title, bool isApplication = false)
     {
         try
         {
-            var recipe = GameRecipeStore.Shared.Get(gameId);
-            if (recipe is null || !recipe.Enabled || recipe.IsEmpty) return null;
+            var screen = DisplayIdentity.CurrentKey();
+            var (recipe, kind) = RecipeResolver.Resolve(GameRecipeStore.Shared, gameId, title, screen, isApplication);
+            LastRecipeKind = kind;
+            if (recipe is null) return null;
+            if (kind != RecipeResolver.Kind.Game)
+                DebugLog.Write($"[RECEITA] '{title}': vale a receita {(kind == RecipeResolver.Kind.Default ? "padrão (o jogo não tem receita própria)" : $"desta tela ({screen})")}.");
             _recipeGameId = gameId;
             _recipeGameTitle = title;
-            var screen = DisplayIdentity.CurrentKey();
             if (RecipeDisplay.ShouldSkip(recipe, screen))
             {
                 DebugLog.Write($"[RECEITA] '{title}': tela diferente da receita (agora {screen}, receita {recipe.DisplayKey ?? recipe.Resolution}) — resolução e Hz ficam como estão.");
@@ -258,8 +264,23 @@ public partial class OverlayWindow
     /// <summary>"Salvar como receita": o estado de agora vira a receita do jogo (notas são mantidas).</summary>
     public GameRecipe? SaveCurrentAsRecipe(string gameId, string title)
     {
-        var existing = GameRecipeStore.Shared.Get(gameId);
-        _recipeGameId = gameId;
+        // 0.31: jogo com receita salva em outra tela → esta vira a receita desta tela (dock).
+        var screenKey = DisplayIdentity.CurrentKey();
+        var saveId = RecipeResolver.SaveId(GameRecipeStore.Shared, gameId, screenKey);
+        var saveTitle = saveId == gameId ? title : $"{title} (tela {screenKey})";
+        LastSaveWasScreen = saveId != gameId;
+        return SaveCurrentAs(saveId, saveTitle, gameId);
+    }
+
+    public bool LastSaveWasScreen { get; private set; }
+
+    /// <summary>0.31: o estado de agora vira a receita padrão (jogos sem receita própria).</summary>
+    public GameRecipe? SaveCurrentAsDefaultRecipe() => SaveCurrentAs(RecipeResolver.DefaultId, RecipeResolver.DefaultTitle, null);
+
+    private GameRecipe? SaveCurrentAs(string recipeId, string title, string? gameId)
+    {
+        var existing = GameRecipeStore.Shared.Get(recipeId);
+        _recipeGameId = gameId ?? recipeId;
         _recipeGameTitle = title;
         var tdp = ReadRecipeTdp();
         var (res, hz) = ReadDisplay();
@@ -269,11 +290,11 @@ public partial class OverlayWindow
 
         var recipe = new GameRecipe
         {
-            GameId = gameId,
+            GameId = recipeId,
             Title = title,
             Enabled = true,
             TdpProfile = tdp,
-            SmartTargetFps = tdp == "Auto" ? (SmartTdpTargetStore.Shared.Get(gameId) ?? AppSettingsStore.Load().SmartTdpTargetFps) : null,
+            SmartTargetFps = tdp == "Auto" ? ((gameId is null ? null : SmartTdpTargetStore.Shared.Get(gameId)) ?? AppSettingsStore.Load().SmartTdpTargetFps) : null,
             // Com o TDP inteligente quem manda na ventoinha é ele: não grava a ventoinha.
             FanProfile = tdp == "Auto" ? null : _currentFanMode,
             Resolution = res,

@@ -81,9 +81,15 @@ public partial class MainWindow
             DebugLog.Write($"[RECEITA] '{game.Title}': receita já aplicada desde antes do reinício — mantida.");
             return;
         }
-        var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title);
+        var report = _overlayWindow.ApplyRecipeFor(game.Id, game.Title, game.IsApplication);
         if (report is null || report.Steps.Count == 0) return;
-        var head = report.AllOk ? "<C=66BB6A>Receita aplicada<C>" : "<C=FFB300>Receita aplicada com falhas<C>";
+        var which = _overlayWindow.LastRecipeKind switch
+        {
+            HandheldLauncher.Core.Services.Recipes.RecipeResolver.Kind.Default => "Receita padrão",
+            HandheldLauncher.Core.Services.Recipes.RecipeResolver.Kind.Screen => "Receita desta tela",
+            _ => "Receita",
+        };
+        var head = report.AllOk ? $"<C=66BB6A>{which} aplicada<C>" : $"<C=FFB300>{which} aplicada com falhas<C>";
         var screenNote = _overlayWindow.LastRecipeSkippedDisplay ? " · outra tela: resolução e Hz mantidos" : "";
         if (OperatingSystem.IsWindows()) ShowPowerToast($"{head} · {report.Summary()}{screenNote}", report.AllOk ? 6 : 10);
     }
