@@ -179,60 +179,81 @@ internal static class AdrenalinHost
     private const uint GW_OWNER = 4;
 
     private const int SW_SHOWMINNOACTIVE = 7;
+    private const int GWL_EXSTYLE = -20;
+    private const long WS_EX_TOOLWINDOW = 0x80, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
+
+    private static readonly object GuardSync = new();
     private static long _guardUntil;
-    private static int _guardRunning;
+    private static bool _guardRunning;
 
     /// <summary>
     /// 0.31 (relato de 12/12: "o Adrenalin fica abrindo junto com o launcher e não minimizado"):
-    /// durante <paramref name="duration"/>, toda janela visível do Adrenalin é minimizada sem roubar
-    /// o foco — a da Store se mostra sozinha (tela cheia) uns segundos depois de subir, às vezes de
-    /// novo ao terminar de carregar, e também quando a inicialização do Windows o abre. Vale na
-    /// abertura do launcher, quando o launcher o abre e quando um jogo abre. Se a janela voltar 4
-    /// vezes, a pessoa está usando o Adrenalin de propósito: a vigia para.
+    /// durante <paramref name="duration"/>, a janela principal do Adrenalin que aparecer é minimizada
+    /// sem roubar o foco — a da Store se mostra sozinha (tela cheia) uns segundos depois de subir, às
+    /// vezes de novo ao terminar de carregar, e também quando a inicialização do Windows o abre. Vale
+    /// na abertura do launcher, quando o launcher o abre e quando um jogo abre. Sobreposições dele
+    /// (Alt+R, métricas: janelas de ferramenta, em camadas ou sempre por cima) não são tocadas. Se a
+    /// janela voltar 4 vezes, a pessoa está usando o Adrenalin de propósito: a vigia para.
     /// </summary>
     public static void StartWindowGuard(TimeSpan duration, string reason)
     {
         if (!OperatingSystem.IsWindows()) return;
         var until = Environment.TickCount64 + (long)duration.TotalMilliseconds;
-        Interlocked.Exchange(ref _guardUntil, Math.Max(Interlocked.Read(ref _guardUntil), until));
-        if (Interlocked.Exchange(ref _guardRunning, 1) == 1) return;   // já vigiando: só estendeu o prazo
-        _ = Task.Run(() =>
+        lock (GuardSync)
         {
-            var minimized = 0;
-            long lastAt = 0;
-            try
+            if (until > _guardUntil) _guardUntil = until;   // nunca encurta um prazo maior
+            if (_guardRunning) return;                       // já vigiando: só estendeu o prazo
+            _guardRunning = true;
+        }
+        _ = Task.Run(() => GuardLoop(reason));
+    }
+
+    private static void GuardLoop(string reason)
+    {
+        var minimized = 0;
+        long lastAt = 0;
+        try
+        {
+            while (true)
             {
-                while (Environment.TickCount64 < Interlocked.Read(ref _guardUntil))
+                lock (GuardSync)
                 {
-                    var pids = new HashSet<uint>();
-                    foreach (var p in Process.GetProcessesByName("RadeonSoftware"))
-                        using (p) pids.Add((uint)p.Id);
-                    var n = 0;
-                    if (pids.Count > 0)
-                        EnumWindows((h, _) =>
-                        {
-                            if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, GW_OWNER) == IntPtr.Zero
-                                && GetWindowThreadProcessId(h, out var pid) != 0 && pids.Contains(pid))
-                            { ShowWindowAsync(h, SW_SHOWMINNOACTIVE); n++; }
-                            return true;
-                        }, IntPtr.Zero);
-                    if (n > 0)
-                    {
-                        var now = Environment.TickCount64;
-                        // a mesma aparição dá várias janelas/voltas seguidas: conta uma por segundo e meio
-                        if (now - lastAt > 1500) { minimized++; DebugLog.Write($"[AMD] Janela do Adrenalin minimizada ({reason}, vez {minimized})."); }
-                        lastAt = now;
-                        if (minimized >= 4)
-                        {
-                            DebugLog.Write("[AMD] O Adrenalin voltou a aparecer 4 vezes — parece aberto de propósito; parei de minimizar.");
-                            break;
-                        }
-                    }
-                    Thread.Sleep(400);
+                    // a saída e a marca "parado" acontecem juntas: um pedido que chegue agora inicia outra vigia
+                    if (Environment.TickCount64 >= _guardUntil || minimized >= 4) { _guardRunning = false; return; }
                 }
+                var pids = new HashSet<uint>();
+                foreach (var p in Process.GetProcessesByName("RadeonSoftware"))
+                    using (p) pids.Add((uint)p.Id);
+                var n = 0;
+                if (pids.Count > 0)
+                    EnumWindows((h, _) =>
+                    {
+                        if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, GW_OWNER) == IntPtr.Zero
+                            && GetWindowThreadProcessId(h, out var pid) != 0 && pids.Contains(pid)
+                            && ((long)GetWindowLongPtr(h, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED)) == 0)
+                        { ShowWindowAsync(h, SW_SHOWMINNOACTIVE); n++; }
+                        return true;
+                    }, IntPtr.Zero);
+                if (n > 0)
+                {
+                    var now = Environment.TickCount64;
+                    // a mesma aparição dá várias janelas/voltas seguidas: conta uma por segundo e meio
+                    if (now - lastAt > 1500)
+                    {
+                        minimized++;
+                        DebugLog.Write($"[AMD] Janela do Adrenalin minimizada ({reason}, vez {minimized}).");
+                        if (minimized >= 4) DebugLog.Write("[AMD] O Adrenalin voltou a aparecer 4 vezes — parece aberto de propósito; parei de minimizar.");
+                    }
+                    lastAt = now;
+                }
+                Thread.Sleep(400);
             }
-            catch (Exception ex) { DebugLog.Swallowed(ex); }
-            finally { Interlocked.Exchange(ref _guardRunning, 0); }
-        });
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Swallowed(ex);
+            lock (GuardSync) _guardRunning = false;
+        }
     }
 }

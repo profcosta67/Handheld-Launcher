@@ -325,6 +325,7 @@ private void SetAddButtonFocused(bool focused)
             foreach (var w in windows)
             {
                 if (w.Pid != (uint)launchedPid) continue;
+                if (string.IsNullOrEmpty(w.Title)) continue;   // 0.31: janela sem título só pela procura por executável
                 found = true;
                 foundHwnd = w.Hwnd;
                 foundPid = w.Pid;
