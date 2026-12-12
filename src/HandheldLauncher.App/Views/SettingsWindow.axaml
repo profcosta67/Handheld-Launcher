@@ -592,8 +592,8 @@
         <TextBlock TextWrapping="Wrap" Classes="subtle" MaxWidth="480"
                    Text="Risco: alguns anti-cheats de jogos competitivos podem interpretar um processo suspenso como manipulação e banir a conta. Usa por tua conta e risco — em jogos com anti-cheat, deixa desligado." />
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-          <Button Classes="pill" Content="Cancelar" Click="OnFreezeCancelClick" />
-          <Button Classes="pill primary" Content="Aceito o risco, ativar" Click="OnFreezeAcceptClick" />
+          <Button x:Name="BtnFreezeCancel" Classes="pill" Content="Cancelar" Click="OnFreezeCancelClick" />
+          <Button x:Name="BtnFreezeAccept" Classes="pill primary" Content="Aceito o risco, ativar" Click="OnFreezeAcceptClick" />
         </StackPanel>
       </StackPanel>
     </Border>
