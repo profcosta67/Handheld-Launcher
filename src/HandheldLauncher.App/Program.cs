@@ -130,7 +130,7 @@ internal static class Program
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             if (SingleInstance.TryAcquire()) { acquired = true; break; }
-            if (attempt == 0)
+            if (attempt == 0 && relaunch)
                 DebugLog.Write("[STARTUP] Mutex ocupado durante o reinício; a aguardar a instância anterior.");
             Thread.Sleep(250);
         }
@@ -138,6 +138,13 @@ internal static class Program
         if (!acquired)
         {
             if (relaunch) LauncherRestart.ClearRestarting();
+            // 12/12: a tarefa automática (--watchdog, ~20 s após o login) com o launcher já aberto só
+            // sai — antes ela "avisava" a janela existente, que vinha para a frente (até por cima de jogo).
+            if (args.Any(a => string.Equals(a, "--watchdog", StringComparison.OrdinalIgnoreCase)))
+            {
+                DebugLog.Write("[STARTUP] Abertura automática: o launcher já está aberto — nada a fazer.");
+                return;
+            }
             DebugLog.Write("[STARTUP] Já existe um launcher aberto — esta abertura só avisou a janela existente e saiu.");
             SingleInstance.NotifyExistingInstance();
             return;
