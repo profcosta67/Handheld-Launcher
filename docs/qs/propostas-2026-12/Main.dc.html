@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>A · Lista</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#B9A8FF}a:hover{color:#fff}
+</style>
+</helmet>
+<div style="width:440px;height:850px;box-sizing:border-box;background:#0C0D12;color:#F5F5F7;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;border-left:1px solid #222531">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 22px 14px">
+    <div style="display:flex;flex-direction:column;gap:2px">
+      <span style="font-size:12px;color:#9A9CAB">Jogando agora</span>
+      <span style="font-size:18px;font-weight:600">Days Gone</span>
+    </div>
+    <button aria-label="Fechar" style="width:40px;height:40px;border-radius:12px;border:0;background:#181A22;color:#F5F5F7;display:flex;align-items:center;justify-content:center">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <div style="flex:1;overflow:hidden;padding:0 14px;display:flex;flex-direction:column;gap:4px">
+    <div style="font-size:11px;font-weight:600;color:#9A9CAB;padding:10px 8px 4px;letter-spacing:.02em">Desempenho</div>
+
+    <div style="background:#181A22;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;outline:2px solid #7C5CFC">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span style="font-size:14px;font-weight:500">TDP</span>
+        <span style="font-size:14px;font-weight:600">Inteligente · 23 W</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px">
+        <button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Eco</button>
+        <button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Normal</button>
+        <button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Máximo</button>
+        <button style="height:34px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 13px Inter">Auto</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:13px;color:#9A9CAB">Meta de FPS</span>
+        <div style="display:flex;gap:4px">
+          <button style="width:44px;height:30px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 12px Inter">30</button>
+          <button style="width:44px;height:30px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">40</button>
+          <button style="width:44px;height:30px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">60</button>
+          <button style="width:44px;height:30px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">120</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:#181A22;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:14px;font-weight:500">Limite de FPS</span>
+      <div style="display:flex;gap:4px">
+        <button style="height:30px;padding:0 10px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">Livre</button>
+        <button style="width:40px;height:30px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 12px Inter">30</button>
+        <button style="width:40px;height:30px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">40</button>
+        <button style="width:40px;height:30px;border:0;border-radius:8px;background:#222531;color:#F5F5F7;font:500 12px Inter">60</button>
+      </div>
+    </div>
+
+    <div style="background:#181A22;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:14px;font-weight:500">Ventoinha</span>
+      <span style="font-size:13px;color:#B9A8FF;display:flex;align-items:center;gap:6px">Automática
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+    </div>
+
+    <div style="font-size:11px;font-weight:600;color:#9A9CAB;padding:12px 8px 4px;letter-spacing:.02em">Gráficos</div>
+
+    <div style="background:#181A22;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:14px;font-weight:500">Geração de quadros</span>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px;width:210px">
+          <button style="height:30px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 12px Inter">Off</button>
+          <button style="height:30px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 12px Inter">AMD</button>
+          <button style="height:30px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 12px Inter">Lossless</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:14px;font-weight:500">Ampliação</span>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px;width:210px">
+          <button style="height:30px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 12px Inter">Nativa</button>
+          <button style="height:30px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 12px Inter">RSR</button>
+          <button style="height:30px;border:0;border-radius:8px;background:transparent;color:#5E6070;font:500 12px Inter">FSR 4.1</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:#181A22;border-radius:14px;padding:4px 14px;display:flex;flex-direction:column">
+      <label style="display:flex;justify-content:space-between;align-items:center;height:44px;font-size:14px;font-weight:500">Anti-Lag
+        <span style="width:44px;height:26px;border-radius:13px;background:#222531;position:relative;display:block"><span style="position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#9A9CAB"></span></span></label>
+      <label style="display:flex;justify-content:space-between;align-items:center;height:44px;font-size:14px;font-weight:500;border-top:1px solid #222531">Nitidez
+        <span style="width:44px;height:26px;border-radius:13px;background:#7C5CFC;position:relative;display:block"><span style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff"></span></span></label>
+      <label style="display:flex;justify-content:space-between;align-items:center;height:44px;font-size:14px;font-weight:500;border-top:1px solid #222531">Radeon Chill
+        <span style="font-size:12px;color:#9A9CAB">bloqueado pelo limite</span></label>
+    </div>
+
+    <div style="font-size:11px;font-weight:600;color:#9A9CAB;padding:12px 8px 4px;letter-spacing:.02em">Tela</div>
+    <div style="background:#181A22;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9A9CAB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/></svg>
+      <div style="flex:1;height:6px;border-radius:3px;background:#222531;position:relative"><div style="width:70%;height:6px;border-radius:3px;background:#7C5CFC"></div></div>
+      <span style="font-size:13px;width:34px;text-align:right">70%</span>
+    </div>
+  </div>
+
+  <div style="padding:10px 22px 16px;font-size:12px;color:#9A9CAB;display:flex;justify-content:space-between">
+    <span>Ⓐ escolher · Ⓑ voltar</span><span>L3 + R3 fecha</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":850}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

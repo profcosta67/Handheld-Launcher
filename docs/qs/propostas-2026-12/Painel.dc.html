@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>D · Resumo + seções</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#B9A8FF}a:hover{color:#fff}
+</style>
+</helmet>
+<div style="width:440px;height:850px;box-sizing:border-box;background:#0C0D12;color:#F5F5F7;font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;padding:20px 16px 16px;gap:10px">
+  <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px">
+    <span style="font-size:18px;font-weight:700">Days Gone</span>
+    <span style="font-size:12px;color:#9A9CAB">1 h 10 min de bateria</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:#181A22;border-radius:16px;padding:14px 16px">
+    <div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:700">30<span style="font-size:11px;color:#9A9CAB;font-weight:500"> FPS</span></span><span style="font-size:11px;color:#9A9CAB">base · 60 c/ AFMF</span></div><div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:700">23<span style="font-size:11px;color:#9A9CAB;font-weight:500"> W</span></span><span style="font-size:11px;color:#9A9CAB">TDP agora</span></div><div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:700">71<span style="font-size:11px;color:#9A9CAB;font-weight:500"> °C</span></span><span style="font-size:11px;color:#9A9CAB">processador</span></div><div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start"><span style="font-size:20px;font-weight:700">78<span style="font-size:11px;color:#9A9CAB;font-weight:500"> %</span></span><span style="font-size:11px;color:#9A9CAB">bateria</span></div>
+  </div>
+  <div style="background:#1A1630;border:1px solid #3A2E7A;border-radius:16px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B9A8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>
+    <div style="display:flex;flex-direction:column;gap:3px">
+      <span style="font-size:13px;font-weight:600;color:#E4DDFF">Dica do jogo</span>
+      <span style="font-size:12px;line-height:1.45;color:#C9C3E8">Segura 30 FPS com ~22 W. Acima de 28 W quase não ganha FPS.</span>
+    </div>
+  </div>
+  <div style="background:#181A22;border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:14px;font-weight:600">Desempenho</span><span style="font-size:12px;color:#9A9CAB">aberto</span></div>
+    <span style="font-size:12px;color:#9A9CAB">TDP</span>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px"><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Eco</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Normal</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Máximo</button><button style="height:34px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 13px Inter">Auto</button></div>
+    <span style="font-size:12px;color:#9A9CAB">Meta do Auto</span>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px"><button style="height:34px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 13px Inter">30</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">40</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">60</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">120</button></div>
+    <span style="font-size:12px;color:#9A9CAB">Limite de FPS</span>
+    <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#0C0D12;border-radius:10px;padding:3px;gap:3px"><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">Livre</button><button style="height:34px;border:0;border-radius:8px;background:#7C5CFC;color:#fff;font:600 13px Inter">30</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">40</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">60</button><button style="height:34px;border:0;border-radius:8px;background:transparent;color:#9A9CAB;font:500 13px Inter">120</button></div>
+  </div>
+  <button style="height:46px;border:0;border-radius:14px;background:#181A22;color:#F5F5F7;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-family:Inter"><span style="font-size:14px;font-weight:600">Gráficos</span><span style="display:flex;align-items:center;gap:8px;font-size:12px;color:#9A9CAB">AFMF · Nitidez<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9CAB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+  <button style="height:46px;border:0;border-radius:14px;background:#181A22;color:#F5F5F7;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-family:Inter"><span style="font-size:14px;font-weight:600">Tela</span><span style="display:flex;align-items:center;gap:8px;font-size:12px;color:#9A9CAB">2560×1440 · 144 Hz · Vívido<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9CAB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+  <button style="height:46px;border:0;border-radius:14px;background:#181A22;color:#F5F5F7;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-family:Inter"><span style="font-size:14px;font-weight:600">Ventoinha</span><span style="display:flex;align-items:center;gap:8px;font-size:12px;color:#9A9CAB">Automática<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9CAB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+  <button style="height:46px;border:0;border-radius:14px;background:#181A22;color:#F5F5F7;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-family:Inter"><span style="font-size:14px;font-weight:600">Receita do jogo</span><span style="display:flex;align-items:center;gap:8px;font-size:12px;color:#9A9CAB">salva há 2 dias<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9CAB" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":850}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
