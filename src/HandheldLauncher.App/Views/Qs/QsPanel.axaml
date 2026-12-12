@@ -264,6 +264,18 @@
           </Border>
 
           <!-- Desempenho (ordem do Marcelo, 12/12): TDP, travar FPS, refrigeração, plano de energia, salvar -->
+          <!-- 0.31: dica do jogo (diário cruzado) com Aplicar -->
+          <Border x:Name="InsightCard" Classes="qsGroup qsCard" IsVisible="False" Padding="16,12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                <TextBlock Text="Dica do jogo" Classes="qsGroupTitle" Margin="0" />
+                <TextBlock x:Name="TxtInsight" Text="" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="BtnInsightApply" Content="Aplicar" Classes="pill" VerticalAlignment="Center"
+                      MinWidth="88" Click="OnInsightApplyClick" />
+            </Grid>
+          </Border>
           <Border x:Name="TdpCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">

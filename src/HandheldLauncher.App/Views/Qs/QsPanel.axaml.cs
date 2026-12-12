@@ -181,6 +181,9 @@ public partial class QsPanel : UserControl
         _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
         _cards.Add(FpsLimitBox);  // 0.30: grupo 12 (limite de FPS, aba Desempenho)
         _cards.Add(RefreshCard);  // 0.31: grupo 13 (Hz, aba Tela)
+        _cards.Add(InsightCard);  // 0.31: grupo 14 (dica do jogo, aba Desempenho)
+        _insightNav.Add(BtnInsightApply);
+        _hiddenByFeature.Add(14);
         _fpsLimitNav.Add(BtnFpsLimitToggle);
         FpsLimitSlider.PropertyChanged += (_, e) =>
         {
@@ -373,7 +376,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _tabButtons = new();
     /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
     /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
-    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 13, 2, 5 } };
+    private static readonly int[][] TabGroups = { new[] { 14, 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 13, 2, 5 } };
     private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
     private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
 
@@ -1171,6 +1174,34 @@ public partial class QsPanel : UserControl
         foreach (var b in _resolutionButtons) b.Classes.Set("active", Equals(b.Tag, currentWxh));
     }
 
+    // ---- 0.31: dica do jogo ----
+    private readonly List<Button> _insightNav = new();
+    private int? _insightTarget;
+
+    /// <summary>Dica do jogo aberto (null = sem dica ainda). <paramref name="targetFps"/> é o que o Aplicar usa.</summary>
+    public void SetInsight(string? text, int? targetFps)
+    {
+        _insightTarget = targetFps;
+        var show = !string.IsNullOrWhiteSpace(text) && _runningGameId is not null;
+        TxtInsight.Text = text ?? "";
+        BtnInsightApply.IsVisible = targetFps is > 0;
+        if (show) _hiddenByFeature.Remove(14); else _hiddenByFeature.Add(14);
+        InsightCard.IsVisible = show && _tab == 0;
+    }
+
+    private void OnInsightApplyClick(object? sender, RoutedEventArgs e) => ApplyInsight();
+
+    /// <summary>Aplica a dica: modo inteligente com a meta da dica e o FPS travado nela (e a receita acompanha).</summary>
+    private void ApplyInsight()
+    {
+        if (_insightTarget is not { } fps || _runningGameId is null) return;
+        HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Dica do jogo aplicada em '{_runningGameTitle}': inteligente, meta {fps}, travar {fps}.");
+        SetSmartTdpTargetFps(fps);
+        if (!_smartOn) SetSmartTdp(true);
+        SetFpsLimit(fps);
+        TxtInsight.Text += " — aplicada.";
+    }
+
     // ---- 0.31: taxa de atualização (Hz) ----
     private readonly List<Button> _refreshButtons = new();
     public event EventHandler<int>? RefreshRateRequested;
@@ -1423,6 +1454,7 @@ public partial class QsPanel : UserControl
         10 => _recipeButtons,
         12 => _fpsLimitNav,
         13 => _refreshButtons,
+        14 => _insightNav,
         _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
@@ -1478,6 +1510,9 @@ public partial class QsPanel : UserControl
                 break;
             case 12:
                 ToggleFpsLimitCard();
+                break;
+            case 14:
+                ApplyInsight();
                 break;
             case 13:
                 if (index >= 0 && index < _refreshButtons.Count) ActivateRefresh(_refreshButtons[index]);

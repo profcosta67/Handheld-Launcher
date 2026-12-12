@@ -9,7 +9,7 @@ using HandheldLauncher.Core.Services.SessionDiary;
 namespace HandheldLauncher.App.Platform;
 
 /// <summary>O que a barra do jogo selecionado mostra sobre energia (v0.31).</summary>
-public sealed record GameEnergyInfo(string? GuideText, string? LastSessionText, EnergyGuide? Guide);
+public sealed record GameEnergyInfo(string? GuideText, string? LastSessionText, EnergyGuide? Guide, GameInsight? Insight = null);
 
 /// <summary>
 /// Resumo do diário por jogo, guardado em memória para a tela não ler o disco a cada troca
@@ -97,7 +97,9 @@ public static class GameEnergyCache
             if (guide is null && lastText is null) continue;
             var guideText = guide is { HasAnyMeasurement: true } ? guide.ShortText() : null;
             if (guideText is null && lastText is null) continue;
-            result[group.Key] = new GameEnergyInfo(guideText, lastText, guide);
+            GameInsight? insight = null;
+            try { insight = GameInsight.Build(list, maxWatts); } catch (Exception ex) { DebugLog.Swallowed(ex); }
+            result[group.Key] = new GameEnergyInfo(guideText, lastText, guide, insight);
         }
         return result;
     }

@@ -602,6 +602,10 @@ public partial class OverlayWindow
             NewQsPanel.SetResolutions(presets, current);
         }
         RefreshQsRefreshRates();
+        // 0.31: dica do jogo aberto (diário cruzado).
+        var insightGame = HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId;
+        var insight = insightGame is null ? null : HandheldLauncher.App.Platform.GameEnergyCache.Get(insightGame)?.Insight;
+        NewQsPanel.SetInsight(insight?.Text, insight?.TargetFps);
     }
 
     /// <summary>
