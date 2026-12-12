@@ -1186,6 +1186,23 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
         RunningGame = null;
     }
 
+    /// <summary>
+    /// 0.30: o launcher abriu com um jogo da biblioteca já rodando (reinício por atualização,
+    /// travamento ou à mão). Adota o jogo como se tivesse aberto: o TDP inteligente retoma, a
+    /// receita continua valendo e, quando o jogo fechar (vigia de janela), tudo é desfeito.
+    /// Chamar na thread da tela.
+    /// </summary>
+    public bool AdoptRunningGame(GameEntry game)
+    {
+        if (RunningGame is not null || IsLaunching) return false;
+        DebugLog.Write($"[JOGO] '{game.Title}' já estava aberto quando o launcher abriu — adotado (TDP, receita e fim do jogo como se o launcher o tivesse aberto).");
+        LaunchedProcessExitedEarly = true;   // sem processo próprio: o vigia de janela decide quando fechou
+        RunningGame = game;
+        var settings = AppSettingsStore.Load();
+        _sessionTracker.StartSession(game.Title, settings?.TdpMode ?? "Auto");
+        return true;
+    }
+
     public void AddManualGame(GameEntry game) { _library.AddManualGame(game); Refresh(); var tile = Games.FirstOrDefault(t => t.Game.Id == game.Id); if (tile is not null) SelectedIndex = Games.IndexOf(tile); }
 
     public void Refresh() { _library.Refresh(); RebuildGamesFromLibrary(); }
