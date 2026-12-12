@@ -361,7 +361,6 @@ public partial class QsPanel : UserControl
         {
             var settings = HandheldLauncher.Core.Services.AppSettingsStore.Load();
             _defaultTargetFps = NormalizeSmartTarget(settings.SmartTdpTargetFps);
-            _limitFps = settings.SmartTdpLimitFps;
         }
         catch { _defaultTargetFps = 60; }
         _gameTargetFps = _runningGameId is null
@@ -407,29 +406,31 @@ public partial class QsPanel : UserControl
         _smartFpsButtons.Clear();
         _smartNavigationButtons.Clear();
 
-        // "Meta": abre o ajuste da barra (◀ ▶ mudam, A aplica, B cancela), como o "Person." do TDP.
-        _smartTargetButton = MakeChip("🎯", "Meta");
-        _smartTargetButton.Click += (_, _) => { if (_fpsEditing) EndFpsEdit(apply: true); else BeginFpsEdit(); };
-        _smartFpsButtons.Add(_smartTargetButton);
-        SmartFpsHost.Children.Add(_smartTargetButton);
+        // 0.30: a meta é escolhida em opções prontas (pedido do usuário: só a meta, sem barra).
+        foreach (var fps in SmartTargetPresets)
+        {
+            var chip = MakeChip(null, $"{fps}");
+            chip.Tag = $"meta:{fps}";
+            chip.MinWidth = 52;
+            var value = fps;
+            chip.Click += (_, _) => SetSmartTdpTargetFps(value);
+            _smartFpsButtons.Add(chip);
+            SmartFpsHost.Children.Add(chip);
+        }
 
-        // "Padrão": o jogo aberto volta a seguir a meta padrão.
-        _smartDefaultButton = MakeChip("↺", "Padrão");
-        _smartDefaultButton.Tag = SmartDefaultTag;
-        _smartDefaultLabel = (_smartDefaultButton.Content as StackPanel)?.Children.OfType<TextBlock>().LastOrDefault();
-        _smartDefaultButton.Click += (_, _) => { EndFpsEdit(apply: false); ClearGameSmartTarget(); };
-        SmartFpsHost.Children.Add(_smartDefaultButton);
-
-        // "Resetar": esquece o TDP aprendido (do jogo aberto, ou de todos sem jogo aberto).
-        _smartResetButton = MakeChip("🧹", "Resetar");
-        _smartResetButton.Click += (_, _) => { EndFpsEdit(apply: false); ResetSmartLearning(); };
-        SmartFpsHost.Children.Add(_smartResetButton);
-
-        // 22/11: "Limitar": trava o FPS do jogo na meta (pelo RTSS). Sem quadros além da meta, a
-        // placa de vídeo não gasta à toa e o TDP desce mais. Desligado por padrão.
-        _smartLimitButton = MakeChip("🔒", "Limitar");
-        _smartLimitButton.Click += (_, _) => { EndFpsEdit(apply: false); ToggleFpsLimit(); };
-        SmartFpsHost.Children.Add(_smartLimitButton);
+        // 0.30: limite de FPS (vale com qualquer TDP): Livre / 30 / 40 / 60 / 120.
+        FpsLimitHost.Children.Clear();
+        _fpsLimitButtons.Clear();
+        foreach (var fps in HandheldLauncher.Core.Services.FpsLimitStore.Presets)
+        {
+            var chip = MakeChip(null, fps == 0 ? "Livre" : $"{fps}");
+            chip.Tag = $"limit:{fps}";
+            chip.MinWidth = 52;
+            var value = fps;
+            chip.Click += (_, _) => SetFpsLimit(value);
+            _fpsLimitButtons.Add(chip);
+            FpsLimitHost.Children.Add(chip);
+        }
 
         _fpsDebounce.Tick += (_, _) =>
         {
@@ -463,62 +464,53 @@ public partial class QsPanel : UserControl
         }
 
         var gameOpen = _runningGameId is not null;
-        TxtSmartFpsTitle.Text = gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
+        TxtSmartFpsTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
             ? $"Meta de FPS em {_runningGameTitle}"
-            : "Meta de FPS padrão";
-        if (_smartDefaultButton is not null)
-        {
-            _smartDefaultButton.IsVisible = gameOpen;
-            _smartDefaultButton.Classes.Set("active", gameOpen && _gameTargetFps is null);
-        }
-        if (_smartDefaultLabel is not null) _smartDefaultLabel.Text = $"Padrão {_defaultTargetFps}";
-
+            : "Meta de FPS padrão") + $" · {_smartTargetFps}";
         if (!_smartOn && _fpsEditing) EndFpsEdit(apply: false);
-        _smartTargetButton?.Classes.Set("active", _fpsEditing);
-        if (!_fpsEditing)
-        {
-            _suppressEvents = true;
-            FpsSlider.Value = _smartTargetFps;
-            _suppressEvents = false;
-            TxtFps.Text = $"{_smartTargetFps} FPS";
-        }
-        FpsSlider.IsEnabled = _smartOn && _fpsEditing;
+        foreach (var chip in _smartFpsButtons)
+            chip.Classes.Set("active", Equals(chip.Tag, $"meta:{_smartTargetFps}"));
 
+        var limit = CurrentFpsLimit();
+        TxtFpsLimitTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
+            ? $"Limite de FPS em {_runningGameTitle}"
+            : "Limite de FPS padrão") + (limit > 0 ? $" · {limit}" : " · livre");
+        foreach (var chip in _fpsLimitButtons)
+            chip.Classes.Set("active", Equals(chip.Tag, $"limit:{limit}"));
+
+        // Navegação do cartão (D-pad): modos/inteligente, metas (com o inteligente) e o limite.
         _smartNavigationButtons.Clear();
-        if (_smartButton is not null) _smartNavigationButtons.Add(_smartButton);
-        _smartNavigationButtons.AddRange(_smartFpsButtons);
-        if (gameOpen && _smartDefaultButton is not null) _smartNavigationButtons.Add(_smartDefaultButton);
-        if (_smartResetButton is not null) _smartNavigationButtons.Add(_smartResetButton);
-        if (_smartLimitButton is not null)
+        if (_smartOn)
         {
-            _smartLimitButton.Classes.Set("active", _limitFps);
-            _smartNavigationButtons.Add(_smartLimitButton);
+            if (_smartButton is not null) _smartNavigationButtons.Add(_smartButton);
+            _smartNavigationButtons.AddRange(_smartFpsButtons);
         }
+        else _smartNavigationButtons.AddRange(_tdpButtons);
+        _smartNavigationButtons.AddRange(_fpsLimitButtons);
     }
 
-    private Button? _smartLimitButton;
-    private bool _limitFps;
+    private readonly List<Button> _fpsLimitButtons = new();
+    private static readonly int[] SmartTargetPresets = { 30, 40, 60, 120 };
 
-    /// <summary>22/11: liga/desliga o limite de FPS na meta (vale para o Auto, em todos os jogos).</summary>
-    private void ToggleFpsLimit()
+    /// <summary>Limite que vale agora: o do jogo aberto, senão o padrão (0 = livre).</summary>
+    private int CurrentFpsLimit()
     {
-        try
-        {
-            var settings = HandheldLauncher.Core.Services.AppSettingsStore.Load();
-            settings.SmartTdpLimitFps = !settings.SmartTdpLimitFps;
-            HandheldLauncher.Core.Services.AppSettingsStore.Save(settings);
-            _limitFps = settings.SmartTdpLimitFps;
-            TxtTdpHint.Text = _limitFps
-                ? "Limite ligado: o jogo fica travado na meta de FPS (precisa do RTSS)."
-                : "Limite desligado: o jogo roda solto, acima da meta se der.";
-            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Limite de FPS na meta {(_limitFps ? "ligado" : "desligado")}.");
-            RefreshSmartFpsVisuals();
-            SmartFpsLimitChanged?.Invoke(this, _limitFps);   // 0.30: um limitador de FPS só (Chill)
-        }
-        catch (Exception ex)
-        {
-            HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Não consegui mudar o limite de FPS: {ex.Message}");
-        }
+        try { return HandheldLauncher.Core.Services.FpsLimitStore.Shared.Effective(_runningGameId); }
+        catch { return 0; }
+    }
+
+    /// <summary>0.30: limite de FPS do jogo aberto (ou o padrão, sem jogo). Vale com qualquer TDP.</summary>
+    private void SetFpsLimit(int fps)
+    {
+        if (RunningGameChanged()) return;
+        var store = HandheldLauncher.Core.Services.FpsLimitStore.Shared;
+        var ok = _runningGameId is { } gameId ? store.Set(gameId, _runningGameTitle, fps) : store.SetDefault(fps);
+        HandheldLauncher.App.Diagnostics.DebugLog.Write(
+            $"[QS] Limite de FPS {(_runningGameId is null ? "padrão" : $"de '{_runningGameTitle}'")}: {(fps == 0 ? "livre" : fps + " FPS")}{(ok ? "" : " (não gravou no disco; vale até fechar)")}.");
+        TxtTdpHint.Text = fps == 0 ? "Limite de FPS: livre."
+            : $"Limite de FPS: {fps} (vale com qualquer TDP; precisa do RTSS).";
+        RefreshSmartFpsVisuals();
+        SmartFpsLimitChanged?.Invoke(this, fps > 0);   // aplica já e mantém um limitador só (Chill)
     }
 
     private void SetSmartTdpTargetFps(int fps)
@@ -1158,7 +1150,7 @@ public partial class QsPanel : UserControl
         1 => _resolutionButtons,
         2 => _colorButtons,
         3 => _fanButtons,
-        4 => _smartOn ? _smartNavigationButtons : _tdpButtons,
+        4 => _smartNavigationButtons,
         5 => _hudButtons,
         6 => _losslessButtons,
         7 => _amdButtons,
@@ -1185,20 +1177,15 @@ public partial class QsPanel : UserControl
                     ActivateFan(_fanButtons[index]);
                 break;
             case 4:
-                if (_smartOn)
+                if (index < 0 || index >= _smartNavigationButtons.Count) break;
                 {
-                    if (index < 0 || index >= _smartNavigationButtons.Count) break;
                     var item = _smartNavigationButtons[index];
-                    if (ReferenceEquals(item, _smartButton)) SetSmartTdp(false);
-                    else if (Equals(item.Tag, SmartDefaultTag)) ClearGameSmartTarget();
-                    else if (ReferenceEquals(item, _smartTargetButton)) BeginFpsEdit();
-                    else if (ReferenceEquals(item, _smartResetButton)) ResetSmartLearning();
-                    else if (ReferenceEquals(item, _smartLimitButton)) ToggleFpsLimit();
+                    if (ReferenceEquals(item, _smartButton)) SetSmartTdp(!_smartOn);
+                    else if (item.Tag is PowerPreset p) OnPowerPresetClick(p);
+                    else if (item.Tag is string t && t.StartsWith("meta:", StringComparison.Ordinal)) SetSmartTdpTargetFps(int.Parse(t[5..]));
+                    else if (item.Tag is string l && l.StartsWith("limit:", StringComparison.Ordinal)) SetFpsLimit(int.Parse(l[6..]));
+                    else item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
-                else if (index >= 0 && index < _tdpButtons.Count && _tdpButtons[index].Tag is PowerPreset p)
-                    OnPowerPresetClick(p);
-                else if (index >= 0 && index < _tdpButtons.Count && ReferenceEquals(_tdpButtons[index], _smartButton))
-                    SetSmartTdp(!_smartOn);
                 break;
             case 5:
                 if (index >= 0 && index < _hudButtons.Count)

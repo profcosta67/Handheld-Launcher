@@ -126,7 +126,8 @@ public partial class App : Application
                     // O AFMF só muda com o Adrenalin rodando. Espera o login assentar (a tarefa da
                     // própria AMD costuma abri-lo nesse meio tempo) e só então garante ele aberto.
                     await System.Threading.Tasks.Task.Delay(30_000);
-                    if (AmdGraphics.Available && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
+                    // Nunca com jogo aberto: a janela do Adrenalin da Store apareceria na frente do jogo.
+                    if (AmdGraphics.Available && GameSessionInfo.RunningGameId is null && !AdrenalinHost.IsRunning()) AdrenalinHost.EnsureRunning();
                 });
 
             // =====================================================================
@@ -228,6 +229,9 @@ public partial class App : Application
             {
                 var smartTdp = new SmartTdpService(mainViewModel);
                 desktop.Exit += (_, _) => { HandheldLauncher.App.Views.MainWindow.ShutdownStep("saída: TDP inteligente"); smartTdp.Dispose(); };
+                // 0.30: limite de FPS separado do modo inteligente (vale com qualquer TDP).
+                var fpsCap = new FpsCapService();
+                desktop.Exit += (_, _) => { HandheldLauncher.App.Views.MainWindow.ShutdownStep("saída: limite de FPS"); fpsCap.Dispose(); };
             }
 
             var mainWindow = new MainWindow(mainViewModel, hidHideService, syncthingService)

@@ -77,7 +77,7 @@ public partial class OverlayWindow
             {
                 // Um limitador de FPS só: com o limite do TDP inteligente ligado, o Chill fica desligado.
                 if (string.Equals(v, "on", StringComparison.OrdinalIgnoreCase))
-                    try { if (AppSettingsStore.Load().SmartTdpLimitFps) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS do TDP inteligente está ligado."); return false; } } catch { }
+                    try { if (FpsLimitStore.Shared.Effective(GameSessionInfo.RunningGameId) > 0) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS está ligado."); return false; } } catch { }
                 return WriteRecipeAmdFlag(AmdGraphics.Feature.Chill, v);
             }));
         }

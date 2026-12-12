@@ -399,7 +399,7 @@ internal sealed class SmartTdpService : IDisposable
 
         if (foregroundPid == gamePid) s.OwnMeasured = true;
 
-        SyncFpsLimit(s, f.ProcessId);
+        // 0.30: o limite de FPS saiu do modo inteligente (FpsCapService, vale com qualquer TDP).
 
         if (s.Controller is null)
         {
@@ -525,7 +525,13 @@ internal sealed class SmartTdpService : IDisposable
     }
 
     /// <summary>Meta escolhida para o jogo no Quick Settings, ou a padrão.</summary>
-    private int TargetFor(string gameId) => SmartTdpTargetStore.Shared.Get(gameId) ?? DefaultTargetFps;
+    /// <summary>Meta do jogo; com limite de FPS abaixo dela, a meta é o limite (acima dele não há o que buscar).</summary>
+    private int TargetFor(string gameId)
+    {
+        var target = SmartTdpTargetStore.Shared.Get(gameId) ?? DefaultTargetFps;
+        var cap = FpsLimitStore.Shared.Effective(gameId);
+        return cap > 0 ? Math.Min(target, cap) : target;
+    }
 
     /// <summary>Os dois processos são do mesmo jogo (executáveis na mesma pasta ou em subpasta)?</summary>
     private static bool SameGameFolder(int gamePid, int otherPid)
@@ -632,77 +638,6 @@ internal sealed class SmartTdpService : IDisposable
         if (EtwFrameCounter.Shared.TryGetFps(pid) is { } own && own >= 1)
             return new FrameStats(own, 1000.0 / own, pid);
         return rtss;
-    }
-
-    /// <summary>
-    /// 22/11: liga, troca ou desliga o limite de FPS na meta conforme a opção do Quick Settings.
-    /// Usa o perfil do executável do jogo no RTSS e guarda o valor de antes para devolver.
-    /// </summary>
-    private void SyncFpsLimit(Session s, int pid)
-    {
-        if (!OperatingSystem.IsWindows() || s.LimitFailed) return;
-        var wanted = _settings.SmartTdpLimitFps && !s.Suspended ? s.TargetFps : 0;
-        if (wanted == s.LimitApplied) return;
-        if (wanted == 0 && s.LimitRestoreFailed) return;
-
-        var rtssDir = SystemComponents.RtssDirectory();
-        if (rtssDir is null)
-        {
-            if (wanted > 0)
-            {
-                s.LimitFailed = true;
-                DebugLog.Write("[TDP-AUTO] Limite de FPS pedido, mas o RTSS não está instalado — sem limite.");
-            }
-            return;
-        }
-
-        if (wanted > 0)
-        {
-            if (s.LimitExe is null)
-            {
-                try
-                {
-                    using var process = System.Diagnostics.Process.GetProcessById(pid);
-                    s.LimitExe = process.ProcessName + ".exe";
-                }
-                catch (Exception ex)
-                {
-                    DebugLog.Write($"[TDP-AUTO] Limite de FPS: não achei o executável do jogo ({ex.Message}).");
-                    return;
-                }
-            }
-            var first = s.LimitApplied == 0;
-            if (RtssProfileConfig.TryApplyFramerateLimit(rtssDir, s.LimitExe, wanted, out var previous, out var created, out var written))
-            {
-                s.LimitWrittenUtc = written;
-                if (first)
-                {
-                    // O "de antes" que vale é o que ficou anotado de uma vez anterior não devolvida
-                    // (senão leríamos o NOSSO limite como o original); trocar a meta não o apaga.
-                    if (PendingLimits.TryGet(s.LimitExe) is { } pending)
-                    {
-                        s.LimitPrevious = pending.Previous;
-                        s.LimitProfileCreated = pending.Created;
-                    }
-                    else
-                    {
-                        s.LimitPrevious = previous;
-                        s.LimitProfileCreated = created;
-                    }
-                }
-                s.LimitApplied = wanted;
-                PendingLimits.Save(s.LimitExe, s.LimitPrevious, s.LimitProfileCreated, s.LimitWrittenUtc);
-                DebugLog.Write($"[TDP-AUTO] Limite de FPS: {s.LimitExe} travado em {wanted} FPS (antes: {(s.LimitPrevious == 0 ? "sem limite" : s.LimitPrevious + " FPS")}).");
-            }
-            else
-            {
-                s.LimitFailed = true;
-                DebugLog.Write("[TDP-AUTO] Limite de FPS: o RTSS não aceitou (versão sem a função de leitura de perfil?) — sem limite.");
-            }
-            return;
-        }
-
-        RestoreFpsLimit(s, rtssDir, "opção desligada");
     }
 
     private static void RestoreFpsLimit(Session s, string? rtssDir, string why)

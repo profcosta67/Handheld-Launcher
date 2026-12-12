@@ -781,6 +781,8 @@ public partial class MainWindow : Window
 
             if (e.PropertyName == nameof(MainViewModel.RunningGame))
             {
+                HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId = vm.RunningGame?.Id;
+                HandheldLauncher.App.Platform.FpsCapService.Shared?.Poke();
                 SetGamepadComboDetectionForGame(vm.RunningGame is not null);
 
                 if (vm.RunningGame is not null)

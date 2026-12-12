@@ -59,7 +59,7 @@ public partial class OverlayWindow
         });
 
         bool limit;
-        try { limit = AppSettingsStore.Load().SmartTdpLimitFps; } catch { limit = false; }
+        try { limit = FpsLimitStore.Shared.Effective(GameSessionInfo.RunningGameId) > 0; } catch { limit = false; }
 
         _amdAvailable = available;
         bool Usable(AmdGraphics.Feature f, bool? enabled) => enabled is not null && (enabled.Value || (supported.TryGetValue(f, out var sup) && sup));
@@ -155,6 +155,7 @@ public partial class OverlayWindow
     /// <summary>O limite de FPS do TDP inteligente foi ligado no QS: um limitador só (desliga o Chill).</summary>
     private async Task OnSmartFpsLimitChangedAsync(bool on)
     {
+        FpsCapService.Shared?.Poke();   // 0.30: aplica o limite novo já
         if (!on || _gfxBusy) return;
         _gfxBusy = true;
         try
@@ -226,17 +227,23 @@ public partial class OverlayWindow
         if (_lsfgIsActive != on) failures.Add($"Não consegui {(on ? "ligar" : "desligar")} o Lossless.");
     }
 
+    /// <summary>0.30: o Chill pediu o lugar do limite de FPS: o limite (do jogo aberto, ou o padrão) fica livre.</summary>
     private void SetSmartFpsLimit(bool on)
     {
+        if (on) return;   // ligar o limite é sempre pelo painel, com o valor escolhido
         try
         {
-            var settings = AppSettingsStore.Load();
-            if (settings.SmartTdpLimitFps == on) return;
-            settings.SmartTdpLimitFps = on;
-            AppSettingsStore.Save(settings);
+            var gameId = GameSessionInfo.RunningGameId;
+            if (gameId is not null && FpsLimitStore.Shared.Get(gameId) is not null)
+                FpsLimitStore.Shared.Set(gameId, "", 0);
+            else if (gameId is not null && FpsLimitStore.Shared.Default > 0)
+                FpsLimitStore.Shared.Set(gameId, "", 0);
+            else
+                FpsLimitStore.Shared.SetDefault(0);
+            FpsCapService.Shared?.Poke();
             NewQsPanel?.RefreshSmartTdp();
         }
-        catch (Exception ex) { DebugLog.Write($"[GRAFICOS] Não consegui mudar o limite de FPS do TDP: {ex.Message}"); }
+        catch (Exception ex) { DebugLog.Write($"[GRAFICOS] Não consegui tirar o limite de FPS: {ex.Message}"); }
     }
 
     // ----------------------------------------------------------------- receitas
