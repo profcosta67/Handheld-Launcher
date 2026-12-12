@@ -173,7 +173,7 @@ public partial class OverlayWindow
         if (parts.Length != 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)) return;
         _hardwareService.SetDisplayMode(w, h, hz);
         // Mantém o "Hz atual" do painel antigo em dia (a troca de resolução reaproveita esse valor).
-        for (var i = 0; i < _refreshButtons.Count; i++)
+        for (var i = 0; i < _refreshButtons.Length; i++)
             if (_refreshButtons[i].Tag?.ToString() == hz.ToString()) { _currentHzIndex = i; break; }
         UpdateScreenInfoText();
         DispatcherTimer.RunOnce(UpdateScreenInfoText, TimeSpan.FromMilliseconds(1200));
