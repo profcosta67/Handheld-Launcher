@@ -671,6 +671,7 @@ public partial class QsPanel : UserControl
             _smartTargetFps = fps;
             RefreshSmartFpsVisuals();
             HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Meta do TDP inteligente para '{_runningGameTitle}': {fps} FPS.");
+            if (_smartOn) SyncRecipeWithSmart();
             return;
         }
 
@@ -721,10 +722,36 @@ public partial class QsPanel : UserControl
 
         _smartOn = on;
         HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] TDP inteligente {(on ? "ligado" : "desligado")} pelo painel.");
+        if (on) SyncRecipeWithSmart();
         if (on) EndTdpEdit(apply: false); else EndFpsEdit(apply: false);
         SelectPowerPreset(_activePreset);
         RefreshSmartFpsVisuals();
         if (!on && !_tdpEditing) TxtTdp.Text = $"{_customWatts} W";
+    }
+
+    /// <summary>
+    /// 12/12 (modo inteligente integrado à receita): ligar o inteligente — ou mudar a meta — com o
+    /// jogo aberto atualiza a receita dele, que passa a abrir o jogo no inteligente com essa meta.
+    /// Assim a receita nunca mais desliga o inteligente que o usuário escolheu.
+    /// </summary>
+    private void SyncRecipeWithSmart()
+    {
+        if (_runningGameId is not { } gameId) return;
+        try
+        {
+            var store = HandheldLauncher.Core.Services.Recipes.GameRecipeStore.Shared;
+            if (store.Get(gameId) is not { } recipe) return;
+            if (string.Equals(recipe.TdpProfile, "Auto", StringComparison.OrdinalIgnoreCase) && recipe.SmartTargetFps == _smartTargetFps) return;
+            recipe.TdpProfile = "Auto";
+            recipe.SmartTargetFps = _smartTargetFps;
+            recipe.FanProfile = null;   // com o inteligente, a ventoinha é dele
+            if (store.Save(recipe))
+            {
+                TxtRecipeStatus.Text = $"Receita atualizada: TDP inteligente, meta {_smartTargetFps} FPS.";
+                HandheldLauncher.App.Diagnostics.DebugLog.Write($"[RECEITA] '{_runningGameTitle}': TDP inteligente (meta {_smartTargetFps}) gravado na receita.");
+            }
+        }
+        catch (Exception ex) { HandheldLauncher.App.Diagnostics.DebugLog.Write($"[RECEITA] Não consegui atualizar a receita: {ex.Message}"); }
     }
 
     // v0.25.3: HUD de desempenho de volta ao QS 2.0 (Off/Resumido/Médio/Completo).
