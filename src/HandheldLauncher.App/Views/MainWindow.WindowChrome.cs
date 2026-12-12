@@ -352,6 +352,31 @@ public partial class MainWindow : Window
         finally { DestroyMenu(menu); }
     }
 
+    private bool _restoreFullScreenFromTaskbar;
+    private bool _taskbarRestoreHooked;
+
+    /// <summary>Minimiza para a barra de tarefas; ao voltar pela barra, volta em tela cheia se estava.</summary>
+    private void MinimizeToTaskbar()
+    {
+        ShowInTaskbar = true;
+        _restoreFullScreenFromTaskbar = WindowState == WindowState.FullScreen;
+        if (!_taskbarRestoreHooked)
+        {
+            _taskbarRestoreHooked = true;
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property != WindowStateProperty || !_restoreFullScreenFromTaskbar) return;
+                if (e.GetNewValue<WindowState>() == WindowState.Normal && e.GetOldValue<WindowState>() == WindowState.Minimized)
+                {
+                    _restoreFullScreenFromTaskbar = false;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => WindowState = WindowState.FullScreen);
+                }
+            };
+        }
+        DebugLog.Write("[JANELA] Minimizado para a barra de tarefas.");
+        WindowState = WindowState.Minimized;
+    }
+
     private void MinimizeToTray()
     {
         if (OperatingSystem.IsWindows())
