@@ -133,7 +133,7 @@ internal sealed class SmartTdpService : IDisposable
     {
         HandheldLauncher.App.Diagnostics.ThreadNames.RegisterCurrent("TDP inteligente");
         Thread.Sleep(TimeSpan.FromSeconds(8));
-        try { PendingLimits.RestoreLeftovers(); } catch (Exception ex) { DebugLog.Swallowed(ex); }
+        // 0.30: limites que ficaram são devolvidos pelo FpsCapService (dono do limite de FPS agora).
         while (!_stop)
         {
             try { lock (_gate) { if (!_stop) Tick(); } }

@@ -181,7 +181,7 @@ internal static class AdrenalinHost
     /// <summary>
     /// Minimiza a janela que NÓS abrimos. 12/12 (beta.94): o Adrenalin da Store só mostra a janela
     /// (em tela cheia) uns segundos depois do processo subir — vigia até 25 s e minimiza toda janela
-    /// visível dele; depois de minimizar, segue vigiando 4 s caso ele se mostre de novo.
+    /// visível dele; depois de minimizar, segue vigiando 20 s caso ele se mostre de novo.
     /// </summary>
     private static void MinimizeOurWindow()
     {
@@ -205,7 +205,7 @@ internal static class AdrenalinHost
                 if (n > 0 && doneAt == 0)
                 {
                     doneAt = Environment.TickCount64;
-                    until = Math.Min(Math.Max(until, doneAt + 20_000), doneAt + 20_000);   // 12/12: ele se mostrava de novo ao terminar de carregar
+                    until = doneAt + 20_000;   // 12/12: ele se mostrava de novo ao terminar de carregar
                     DebugLog.Write("[AMD] Janela do Adrenalin minimizada.");
                 }
                 Thread.Sleep(200);

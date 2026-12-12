@@ -234,10 +234,8 @@ public partial class OverlayWindow
         try
         {
             var gameId = GameSessionInfo.RunningGameId;
-            if (gameId is not null && FpsLimitStore.Shared.Get(gameId) is not null)
-                FpsLimitStore.Shared.Set(gameId, "", 0);
-            else if (gameId is not null && FpsLimitStore.Shared.Default > 0)
-                FpsLimitStore.Shared.Set(gameId, "", 0);
+            if (gameId is not null)
+                FpsLimitStore.Shared.Set(gameId, _viewModel.RunningGame?.Title ?? "", 0);
             else
                 FpsLimitStore.Shared.SetDefault(0);
             FpsCapService.Shared?.Poke();

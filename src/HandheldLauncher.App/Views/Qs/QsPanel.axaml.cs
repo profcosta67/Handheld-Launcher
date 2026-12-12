@@ -387,8 +387,8 @@ public partial class QsPanel : UserControl
             return $"Meta fora de alcance agora: o jogo dá ~{possible} FPS ({watts} W) • para economizar, baixe a meta para {suggested}";
         }
         return watts > 0
-            ? $"Modo inteligente no comando: {watts} W agora, TDP e ventoinha • TDP alto demais? use Resetar"
-            : "Modo inteligente: ajusta TDP e ventoinha sozinho durante o jogo • TDP alto demais? use Resetar";
+            ? $"Modo inteligente no comando: {watts} W agora, TDP e ventoinha"
+            : "Modo inteligente: ajusta TDP e ventoinha sozinho durante o jogo";
     }
 
     private static bool ReadSmartTdpSetting()
@@ -466,7 +466,8 @@ public partial class QsPanel : UserControl
         var gameOpen = _runningGameId is not null;
         TxtSmartFpsTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
             ? $"Meta de FPS em {_runningGameTitle}"
-            : "Meta de FPS padrão") + $" · {_smartTargetFps}";
+            : "Meta de FPS padrão") + $" · {_smartTargetFps}"
+            + (CurrentFpsLimit() is var cap && cap > 0 && cap < _smartTargetFps ? $" (limitada a {cap} pelo limite de FPS)" : "");
         if (!_smartOn && _fpsEditing) EndFpsEdit(apply: false);
         foreach (var chip in _smartFpsButtons)
             chip.Classes.Set("active", Equals(chip.Tag, $"meta:{_smartTargetFps}"));
