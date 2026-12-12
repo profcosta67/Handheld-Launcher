@@ -372,7 +372,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _tabButtons = new();
     /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
     /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
-    private static readonly int[][] TabGroups = { new[] { 10, 4, 12, 9, 3 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
+    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
     private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
     private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
 
@@ -596,8 +596,8 @@ public partial class QsPanel : UserControl
 
         var limit = CurrentFpsLimit();
         TxtFpsLimitTitle.Text = (gameOpen && !string.IsNullOrWhiteSpace(_runningGameTitle)
-            ? $"Limite de FPS em {_runningGameTitle}"
-            : "Limite de FPS padrão");
+            ? $"Travar FPS em {_runningGameTitle}"
+            : "Travar FPS");
         foreach (var chip in _fpsLimitButtons)
             chip.Classes.Set("active", Equals(chip.Tag, $"limit:{limit}"));
         // 12/12: cartão próprio — botão liga/desliga e, ligado, a barra.
@@ -653,8 +653,6 @@ public partial class QsPanel : UserControl
         var ok = _runningGameId is { } gameId ? store.Set(gameId, _runningGameTitle, fps) : store.SetDefault(fps);
         HandheldLauncher.App.Diagnostics.DebugLog.Write(
             $"[QS] Limite de FPS {(_runningGameId is null ? "padrão" : $"de '{_runningGameTitle}'")}: {(fps == 0 ? "livre" : fps + " FPS")}{(ok ? "" : " (não gravou no disco; vale até fechar)")}.");
-        TxtTdpHint.Text = fps == 0 ? "Limite de FPS: livre."
-            : $"Limite de FPS: {fps} (vale com qualquer TDP; precisa do RTSS).";
         RefreshSmartFpsVisuals();
         SmartFpsLimitChanged?.Invoke(this, fps > 0);   // aplica já e mantém um limitador só (Chill)
     }

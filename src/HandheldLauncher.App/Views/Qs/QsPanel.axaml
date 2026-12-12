@@ -242,16 +242,7 @@
                        TextWrapping="Wrap" Text="Modo padrão: o TDP não aplica. Reinicia como administrador." />
           </Border>
 
-          <!-- Desempenho: receita, TDP, limite de FPS, plano de energia, ventoinha -->
-          <Border x:Name="RecipeCard" Classes="qsGroup qsCard" Padding="16,10">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Receita do jogo" Classes="qsGroupTitle" />
-              <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
-              <TextBlock x:Name="TxtRecipeStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
+          <!-- Desempenho (ordem do Marcelo, 12/12): TDP, travar FPS, refrigeração, plano de energia, salvar -->
           <Border x:Name="TdpCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -287,11 +278,10 @@
                          TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
           </Border>
-          <!-- 0.30: limite de FPS — cartão próprio: liga/desliga e, ligado, a barra (vale com qualquer TDP). -->
           <Border x:Name="FpsLimitBox" Classes="qsGroup qsCard">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" x:Name="TxtFpsLimitTitle" Text="Limite de FPS" Classes="qsGroupTitle" Margin="0"
+                <TextBlock Grid.Column="0" x:Name="TxtFpsLimitTitle" Text="Travar FPS" Classes="qsGroupTitle" Margin="0"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <Button Grid.Column="1" x:Name="BtnFpsLimitToggle" Content="Desligado" Classes="pill" MinWidth="96" Click="OnFpsLimitToggleClick" />
               </Grid>
@@ -303,16 +293,6 @@
               <StackPanel x:Name="FpsLimitHost" IsVisible="False" />
             </StackPanel>
           </Border>
-          <Border x:Name="PowerPlanCard" Classes="qsGroup qsCard">
-            <StackPanel Spacing="0">
-              <TextBlock Text="Plano de energia (Windows)" Classes="qsGroupTitle" />
-              <WrapPanel x:Name="PowerPlanHost" HorizontalAlignment="Center" />
-              <TextBlock x:Name="TxtPowerPlanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
-                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-            </StackPanel>
-          </Border>
-
           <Border x:Name="FanCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Refrigeração" Classes="qsGroupTitle" />
@@ -322,6 +302,26 @@
                          HorizontalAlignment="Center" TextAlignment="Center" />
             </StackPanel>
           </Border>
+          <Border x:Name="PowerPlanCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Plano de energia (Windows)" Classes="qsGroupTitle" />
+              <WrapPanel x:Name="PowerPlanHost" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtPowerPlanStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="RecipeCard" Classes="qsGroup qsCard" Padding="16,10">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Salvar configurações do jogo" Classes="qsGroupTitle" />
+              <WrapPanel x:Name="RecipeHost" HorizontalAlignment="Center" />
+              <TextBlock x:Name="TxtRecipeStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
+                         Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" TextAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <!-- 0.30: limite de FPS — cartão próprio: liga/desliga e, ligado, a barra (vale com qualquer TDP). -->
+
 
           <!-- Gráficos -->
           <Border x:Name="LosslessCard" Classes="qsGroup qsCard">
