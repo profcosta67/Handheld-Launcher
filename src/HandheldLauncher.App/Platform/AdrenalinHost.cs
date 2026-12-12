@@ -85,8 +85,8 @@ internal static class AdrenalinHost
                 var target = dir is not null ? $"\"{Path.Combine(dir, "RadeonSoftware.exe")}\"" : $"shell:AppsFolder\\{appId}";
                 using (Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = false })) { }
                 ok = WaitFor(15_000);
-                if (ok) MinimizeOurWindow();
-                DebugLog.Write(ok ? $"[AMD] Adrenalin aberto e minimizado ({(dir is not null ? "Program Files" : "Store: " + appId)})." : "[AMD] Adrenalin não abriu a tempo.");
+                if (ok) _ = Task.Run(MinimizeOurWindow);   // vigia a janela sem segurar quem pediu
+                DebugLog.Write(ok ? $"[AMD] Adrenalin aberto ({(dir is not null ? "Program Files" : "Store: " + appId)})." : "[AMD] Adrenalin não abriu a tempo.");
                 if (!ok) LogAmdProcesses();
             }
             if (!ok) _failures++;
@@ -169,19 +169,47 @@ internal static class AdrenalinHost
         return false;
     }
 
-    /// <summary>Minimiza só a janela que abrimos agora (até ~3 s). Minimizar volta normal pela bandeja.</summary>
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    private const uint GW_OWNER = 4;
+
+    /// <summary>
+    /// Minimiza a janela que NÓS abrimos. 12/12 (beta.94): o Adrenalin da Store só mostra a janela
+    /// (em tela cheia) uns segundos depois do processo subir — vigia até 25 s e minimiza toda janela
+    /// visível dele; depois de minimizar, segue vigiando 4 s caso ele se mostre de novo.
+    /// </summary>
     private static void MinimizeOurWindow()
     {
         try
         {
-            for (var i = 0; i < 12; i++)
+            var until = Environment.TickCount64 + 25_000;
+            long doneAt = 0;
+            while (Environment.TickCount64 < until)
             {
+                var pids = new HashSet<uint>();
                 foreach (var p in Process.GetProcessesByName("RadeonSoftware"))
-                    using (p)
-                        if (p.MainWindowHandle != IntPtr.Zero) { ShowWindow(p.MainWindowHandle, SW_MINIMIZE); return; }
-                Thread.Sleep(250);
+                    using (p) pids.Add((uint)p.Id);
+                var n = 0;
+                EnumWindows((h, _) =>
+                {
+                    if (IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, GW_OWNER) == IntPtr.Zero
+                        && GetWindowThreadProcessId(h, out var pid) != 0 && pids.Contains(pid))
+                    { ShowWindow(h, SW_MINIMIZE); n++; }
+                    return true;
+                }, IntPtr.Zero);
+                if (n > 0 && doneAt == 0)
+                {
+                    doneAt = Environment.TickCount64;
+                    until = Math.Min(until, doneAt + 4000);
+                    DebugLog.Write("[AMD] Janela do Adrenalin minimizada.");
+                }
+                Thread.Sleep(200);
             }
-            DebugLog.Write("[AMD] Janela do Adrenalin não encontrada para minimizar.");
+            if (doneAt == 0) DebugLog.Write("[AMD] Janela do Adrenalin não apareceu para minimizar.");
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
