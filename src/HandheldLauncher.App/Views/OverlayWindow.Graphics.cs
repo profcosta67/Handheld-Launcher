@@ -55,7 +55,7 @@ public partial class OverlayWindow
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Chill) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) : null,
-                GameFrameGenDetector.Scan(gameDir));
+                InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid));   // 0.31: também a configuração da Unreal
         });
 
         bool limit;
@@ -198,7 +198,7 @@ public partial class OverlayWindow
         {
             var (res, _) = ReadDisplay();
             GameSessionInfo.Graphics = new GameSessionInfo.GraphicsSnapshot(
-                _gfx.FrameGen switch { FrameGenSource.Amd => "amd", FrameGenSource.Lossless => "lossless", _ => "off" },
+                _gfx.FrameGen switch { FrameGenSource.Amd => "amd", FrameGenSource.Lossless => "lossless", _ => _gfx.GameFrameGen == true ? "game" : "off" },
                 _gfx.Rsr, _gfx.Sharpening, res, DisplayIdentity.CurrentKey());
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
@@ -295,7 +295,7 @@ public partial class OverlayWindow
         if (on)
         {
             var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
-            if (GameFrameGenDetector.Scan(gameDir) == true)
+            if (InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid) == true)
             {
                 DebugLog.Write("[RECEITA] Geração de quadros da AMD não ligada: o jogo está com a dele ligada.");
                 return false;

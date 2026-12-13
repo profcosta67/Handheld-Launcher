@@ -112,7 +112,11 @@ internal sealed class SessionDiaryRecorder : IDisposable
 
         _session.Add(seconds, battery.OnAc, battery.Watts, battery.Percent, fps, tdp, smart, target);
         var g = GameSessionInfo.Graphics;
-        if (g is not null) _session.NoteGraphics(seconds, g.FrameGen, g.Rsr, g.Sharpening, g.Resolution, g.NativeResolution);
+        // 0.31: com a geração do próprio jogo ligada (ex.: FSR do ARC Raiders), o FPS medido já é o da tela
+        var inGameFg = pid > 0 && InGameFrameGen.Probe(null, pid) == true;
+        var fg = inGameFg && (g is null || g.FrameGen == "off") ? "game" : g?.FrameGen;
+        if (g is not null) _session.NoteGraphics(seconds, fg, g.Rsr, g.Sharpening, g.Resolution, g.NativeResolution);
+        else if (fg is not null) _session.NoteGraphics(seconds, fg, false, false, null, null);
         _session.NoteTemperature(seconds, GameSessionInfo.CpuTemperatureC);
     }
 

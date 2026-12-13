@@ -1,0 +1,69 @@
+using System.Diagnostics;
+using HandheldLauncher.App.Diagnostics;
+using HandheldLauncher.Core.Services.Graphics;
+
+namespace HandheldLauncher.App.Platform;
+
+/// <summary>
+/// 0.31: a geração de quadros do próprio jogo está ligada? Junta as duas fontes: arquivos de
+/// configuração ao lado do executável (0.30, ports) e o GameUserSettings.ini da Unreal em
+/// %LOCALAPPDATA%\{Projeto}\Saved\Config (ARC Raiders: FSRFrameGenerationMode=On).
+/// Resultado guardado por 30 s — o jogo regrava o .ini quando a pessoa aplica a opção no menu.
+/// </summary>
+internal static class InGameFrameGen
+{
+    private static readonly object Gate = new();
+    private static int _pid;
+    private static long _at;
+    private static bool? _value;
+    private static string? _lastLogged;
+
+    public static bool? Probe(string? gameDirectory, int pid)
+    {
+        lock (Gate)
+        {
+            if (pid == _pid && Environment.TickCount64 - _at < 30_000) return _value;
+        }
+        bool? value = null;
+        try
+        {
+            value = GameFrameGenDetector.Scan(gameDirectory);
+            if (value is null && pid > 0 && ExecutableOf(pid) is { } exe)
+            {
+                value = GameFrameGenDetector.Scan(Path.GetDirectoryName(exe));
+                value ??= FromUnreal(exe);
+            }
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+        lock (Gate) { _pid = pid; _at = Environment.TickCount64; _value = value; }
+        return value;
+    }
+
+    private static string? ExecutableOf(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return p.MainModule?.FileName; }
+        catch { return null; }
+    }
+
+    private static bool? FromUnreal(string exe)
+    {
+        var project = UnrealSettings.ProjectFromExecutable(Path.GetFileName(exe));
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (var ini in UnrealSettings.CandidateIniPaths(local, project))
+        {
+            if (!File.Exists(ini)) continue;
+            string text;
+            try { text = File.ReadAllText(ini); } catch { continue; }
+            var on = UnrealSettings.FrameGenFromIni(text);
+            if (on is null) continue;
+            var note = $"{project}:{on}";
+            if (note != _lastLogged)
+            {
+                _lastLogged = note;
+                DebugLog.Write($"[GRAFICOS] Geração de quadros do próprio jogo ({project}, configuração da Unreal): {(on == true ? "ligada" : "desligada")}.");
+            }
+            return on;
+        }
+        return null;
+    }
+}

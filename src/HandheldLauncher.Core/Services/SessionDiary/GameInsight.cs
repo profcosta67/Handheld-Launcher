@@ -33,6 +33,11 @@ public sealed record GameInsight(
         options ??= FrameGenOptions.Default;
         var measured = sessionsOfOneGame.Where(s => s.FpsByTdp is { Count: > 0 }).ToList();
         if (measured.Count < MinSessions) return null;
+        // 0.31 (ARC Raiders, 13/12): com a geração de quadros do próprio jogo o FPS medido é o da tela —
+        // não dá para misturar com partidas sem ela. Vale o grupo da partida mais recente, se tiver dados.
+        var gameFg = measured.OrderBy(s => s.StartedUtc).Last().FrameGen == "game";
+        var sameMode = measured.Where(s => (s.FrameGen == "game") == gameFg).ToList();
+        if (sameMode.Count >= MinSessions) measured = sameMode;
         var guide = EnergyGuide.Build(measured, deviceMaxWatts, Targets);
         if (guide is null || !guide.HasAnyMeasurement) return null;
 
@@ -54,6 +59,7 @@ public sealed record GameInsight(
         };
 
         var parts = new List<string>();
+        if (gameFg) parts.Add("com a geração de quadros do jogo");
         if (best is { Watts: { } w })
             parts.Add($"{best.TargetFps} FPS com ~{w} W");
         else
@@ -104,9 +110,14 @@ public sealed record GameInsight(
             _ => null,
         };
 
+        if (fg == "game") fps /= 2;   // abaixo, só resolução/nitidez: compara com o FPS do jogo de verdade
         var lowBase = fps >= 24 && fps < 40;
         var midBase = fps >= 40 && fps < 75;
-        if (fg == "amd" && fps < 40)
+        if (fg == "game")
+        {
+            // a geração do próprio jogo já está ligada: nenhuma outra (nunca duas juntas)
+        }
+        else if (fg == "amd" && fps < 40)
         {
             // a AMD já está ligada e não dobra com o jogo tão baixo
             if (gameFg is not null) list.Add(($"trocar pela geração de quadros do próprio jogo ({gameFg}), nas opções gráficas dele — a da AMD quase não age abaixo de 40 FPS", "game"));

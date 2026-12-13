@@ -79,4 +79,17 @@ public class GameInsightTests
         Assert.Equal("dlss", FrameGenOptions.InGameFromFileNames(new[] { "bin/nvngx_dlssg.dll" }));
         Assert.Null(FrameGenOptions.InGameFromFileNames(new[] { "game.exe", "nvngx_dlss.dll" }));
     }
+
+    [Fact]
+    public void InGameFrameGen_UsesOnlyThoseSessions_AndSuggestsNoOtherGenerator()
+    {
+        var off1 = S(1, (35, 30, 900)); var off2 = S(2, (35, 30, 900));
+        var g1 = S(3, (28, 60, 900)); var g2 = S(4, (28, 60, 900));
+        foreach (var x in new[] { off1, off2 }) { x.AvgFps = 30; x.LowFps = 26; x.FrameGen = "off"; }
+        foreach (var x in new[] { g1, g2 }) { x.AvgFps = 60; x.LowFps = 52; x.FrameGen = "game"; }
+        var i = GameInsight.Build(new[] { off1, off2, g1, g2 }, 35)!;
+        Assert.Equal(2, i.Sessions);   // só as partidas com a geração do jogo
+        Assert.Contains("geração de quadros do jogo", i.Text);
+        Assert.DoesNotContain(i.Suggestions, s => s.Action is "amd" or "lossless" or "game");
+    }
 }
