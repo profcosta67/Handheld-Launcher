@@ -1288,6 +1288,7 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
 
        private void RebuildGamesFromLibrary()
     {
+        try { HandheldLauncher.App.Platform.GameEnergyCache.SetGameFolders(_library.Games); } catch (Exception ex) { DebugLog.Swallowed(ex); }   // 0.31: dicas de geração de quadros
         var previouslySelectedId = SelectedTile?.Game.Id;
         Games.Clear();
 

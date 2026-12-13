@@ -28,8 +28,9 @@ public sealed record GameInsight(
     public const int MinSessions = 2;
 
     /// <summary>Null enquanto não houver dado suficiente (menos de 2 partidas com FPS medido por TDP).</summary>
-    public static GameInsight? Build(IReadOnlyList<SessionRecord> sessionsOfOneGame, int deviceMaxWatts)
+    public static GameInsight? Build(IReadOnlyList<SessionRecord> sessionsOfOneGame, int deviceMaxWatts, FrameGenOptions? options = null)
     {
+        options ??= FrameGenOptions.Default;
         var measured = sessionsOfOneGame.Where(s => s.FpsByTdp is { Count: > 0 }).ToList();
         if (measured.Count < MinSessions) return null;
         var guide = EnergyGuide.Build(measured, deviceMaxWatts, Targets);
@@ -67,7 +68,7 @@ public sealed record GameInsight(
             parts.Add(t >= 90 ? $"esquenta muito (~{t:0} °C): baixe o TDP" : t >= 80 ? $"quente (~{t:0} °C)" : $"~{t:0} °C");
         }
 
-        var suggestions = Suggest(measured, best?.TargetFps);
+        var suggestions = Suggest(measured, best?.TargetFps, options);
         if (suggestions.Count > 0) parts.Add("experimente: " + string.Join(", ", suggestions.Select(x => x.Text)));
 
         return new GameInsight(best?.TargetFps, best?.Watts, plateau, guide.MaxFps, stability, measured.Count, string.Join(" · ", parts))
@@ -78,10 +79,12 @@ public sealed record GameInsight(
 
     /// <summary>
     /// Regras simples a partir das últimas partidas: FPS base, geração de quadros usada, resolução
-    /// e nitidez. A geração da AMD quase não age com o jogo abaixo de ~40 FPS (visto no Days Gone em
-    /// 12/12: 28 FPS no jogo, 26 no driver); abaixo disso o Lossless é que dobra.
+    /// e nitidez. Ordem de preferência da geração de quadros (pedido de 13/12): a do próprio jogo
+    /// (se ele tiver uma que rode nesta placa) → a nativa do aparelho (AMD AFMF; NVIDIA Smooth
+    /// Motion) → o Lossless, só se estiver instalado. A geração da AMD quase não age com o jogo
+    /// abaixo de ~40 FPS (Days Gone a 28 e Pokémon Z-A a 25 em 12–13/12): aí ela não é sugerida.
     /// </summary>
-    private static List<(string Text, string Action)> Suggest(IReadOnlyList<SessionRecord> measured, int? bestTarget)
+    private static List<(string Text, string Action)> Suggest(IReadOnlyList<SessionRecord> measured, int? bestTarget, FrameGenOptions options)
     {
         var recent = measured.OrderBy(s => s.StartedUtc).TakeLast(5).Where(s => s.AvgFps is > 0).ToList();
         var list = new List<(string, string)>();
@@ -90,13 +93,36 @@ public sealed record GameInsight(
         var fg = recent.Where(s => s.FrameGen is not null).GroupBy(s => s.FrameGen).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "off";
         var last = recent.Last();
         var wantsMore = bestTarget is null or < 60;
+        var shown = Math.Round(fps * 2);
 
+        // geração do próprio jogo que roda nesta placa (DLSS só na NVIDIA, XeSS só na Intel; FSR 3 em qualquer uma)
+        var gameFg = options.InGame switch
+        {
+            "fsr3" => "FSR 3",
+            "dlss" when options.Native == "nvidia" => "DLSS",
+            "xess" when options.Native == "intel" => "XeSS",
+            _ => null,
+        };
+
+        var lowBase = fps >= 24 && fps < 40;
+        var midBase = fps >= 40 && fps < 75;
         if (fg == "amd" && fps < 40)
-            list.Add(("Lossless 2x (a geração AMD quase não age abaixo de 40 FPS)", "lossless"));
-        else if (fg == "off" && wantsMore && fps >= 40 && fps < 75)
-            list.Add(($"geração AMD 2x (~{Math.Round(fps * 2):0} FPS na tela)", "amd"));
-        else if (fg == "off" && wantsMore && fps >= 24 && fps < 40)
-            list.Add(($"Lossless 2x (~{Math.Round(fps * 2):0} FPS na tela)", "lossless"));
+        {
+            // a AMD já está ligada e não dobra com o jogo tão baixo
+            if (gameFg is not null) list.Add(($"trocar pela geração de quadros do próprio jogo ({gameFg}), nas opções gráficas dele — a da AMD quase não age abaixo de 40 FPS", "game"));
+            else if (options.LosslessInstalled) list.Add(("Lossless 2x (a geração AMD quase não age abaixo de 40 FPS)", "lossless"));
+        }
+        else if (fg == "off" && wantsMore && (lowBase || midBase))
+        {
+            if (gameFg is not null)
+                list.Add(($"a geração de quadros do próprio jogo ({gameFg}), nas opções gráficas dele (~{shown:0} FPS na tela)", "game"));
+            else if (midBase && options.Native == "amd")
+                list.Add(($"geração AMD 2x (~{shown:0} FPS na tela)", "amd"));
+            else if (midBase && options.Native == "nvidia")
+                list.Add(($"NVIDIA Smooth Motion, no app da NVIDIA (~{shown:0} FPS na tela)", "nvidia"));
+            else if (options.LosslessInstalled)
+                list.Add(($"Lossless 2x (~{shown:0} FPS na tela)", "lossless"));
+        }
 
         var res = Parse(last.Resolution);
         var native = Parse(last.NativeResolution);
@@ -114,5 +140,31 @@ public sealed record GameInsight(
     {
         var p = (wxh ?? "").Split('x');
         return p.Length == 2 && int.TryParse(p[0], out var w) && int.TryParse(p[1], out var h) ? (Math.Max(w, h), Math.Min(w, h)) : null;
+    }
+}
+
+/// <summary>
+/// 0.31: o que existe neste aparelho e neste jogo para gerar quadros.
+/// Native: "amd", "nvidia", "intel" ou null; InGame: "fsr3", "dlss", "xess" ou null (achado pelos
+/// arquivos do jogo); LosslessInstalled: o Lossless Scaling foi encontrado.
+/// </summary>
+public sealed record FrameGenOptions(string? Native, bool LosslessInstalled, string? InGame)
+{
+    /// <summary>Sem informação: AMD nativa e Lossless disponível (o comportamento da 0.31 beta.101).</summary>
+    public static readonly FrameGenOptions Default = new("amd", true, null);
+
+    /// <summary>Arquivos que indicam geração de quadros no próprio jogo (nomes em minúsculas).</summary>
+    public static string? InGameFromFileNames(IEnumerable<string> fileNames)
+    {
+        string? found = null;
+        foreach (var raw in fileNames)
+        {
+            var f = Path.GetFileName(raw).ToLowerInvariant();
+            if (f is "amd_fidelityfx_framegeneration_dx12.dll" or "ffx_frameinterpolation_x64.dll" or "amd_fidelityfx_dx12.dll" or "amd_fidelityfx_vk.dll")
+                return "fsr3";   // vale em qualquer placa: tem prioridade
+            if (f == "nvngx_dlssg.dll") found ??= "dlss";
+            else if (f == "libxess_fg.dll") found ??= "xess";
+        }
+        return found;
     }
 }

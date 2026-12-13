@@ -46,4 +46,37 @@ public class GameInsightTests
         Assert.Contains(i.Suggestions, s => s.Action == "rsr1080");
         Assert.Contains("experimente:", i.Text);
     }
+
+    private static SessionRecord[] LowFpsOff()
+    {
+        var a = S(1, (35, 30, 900), (30, 29, 900));
+        var b = S(2, (35, 30, 900));
+        foreach (var x in new[] { a, b }) { x.AvgFps = 30; x.LowFps = 26; x.FrameGen = "off"; }
+        return new[] { a, b };
+    }
+
+    [Fact]
+    public void PrefersGameFrameGen_ThenNative_ThenLosslessOnlyIfInstalled()
+    {
+        var low = LowFpsOff();
+        Assert.Equal("game", GameInsight.Build(low, 35, new FrameGenOptions("amd", true, "fsr3"))!.SuggestedAction);
+        Assert.Equal("lossless", GameInsight.Build(low, 35, new FrameGenOptions("amd", true, null))!.SuggestedAction);
+        Assert.Null(GameInsight.Build(low, 35, new FrameGenOptions("amd", false, null))!.SuggestedAction);
+        // DLSS do jogo não serve numa AMD
+        Assert.Equal("lossless", GameInsight.Build(low, 35, new FrameGenOptions("amd", true, "dlss"))!.SuggestedAction);
+
+        var mid = LowFpsOff();
+        foreach (var x in mid) x.AvgFps = 50;
+        Assert.Equal("amd", GameInsight.Build(mid, 35, new FrameGenOptions("amd", true, null))!.SuggestedAction);
+        Assert.Equal("nvidia", GameInsight.Build(mid, 35, new FrameGenOptions("nvidia", true, null))!.SuggestedAction);
+        Assert.Equal("game", GameInsight.Build(mid, 35, new FrameGenOptions("nvidia", false, "dlss"))!.SuggestedAction);
+    }
+
+    [Fact]
+    public void DetectsInGameFrameGenFromFiles()
+    {
+        Assert.Equal("fsr3", FrameGenOptions.InGameFromFileNames(new[] { @"x\nvngx_dlssg.dll", @"y\amd_fidelityfx_dx12.dll" }));
+        Assert.Equal("dlss", FrameGenOptions.InGameFromFileNames(new[] { "bin/nvngx_dlssg.dll" }));
+        Assert.Null(FrameGenOptions.InGameFromFileNames(new[] { "game.exe", "nvngx_dlss.dll" }));
+    }
 }
