@@ -54,6 +54,21 @@ internal static class ProcessNames
         return name;
     }
 
+    /// <summary>0.31: caminho completo do executável (acesso limitado — funciona com antitrapaça, ao contrário de MainModule).</summary>
+    public static string? TryGetPath(uint pid)
+    {
+        if (pid == 0 || !OperatingSystem.IsWindows()) return null;
+        var h = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            var sb = new StringBuilder(1024);
+            var size = (uint)sb.Capacity;
+            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
+        }
+        finally { CloseHandle(h); }
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
 

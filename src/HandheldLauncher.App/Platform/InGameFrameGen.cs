@@ -39,8 +39,14 @@ internal static class InGameFrameGen
         return value;
     }
 
+    /// <summary>
+    /// 0.31 (log de 13/12): o ARC Raiders troca de processo depois de abrir e o segundo é protegido
+    /// pelo antitrapaça — MainModule falha. O caminho vem por QueryFullProcessImageName (acesso limitado).
+    /// </summary>
     private static string? ExecutableOf(int pid)
     {
+        var path = ProcessNames.TryGetPath((uint)pid);
+        if (path is not null) return path;
         try { using var p = Process.GetProcessById(pid); return p.MainModule?.FileName; }
         catch { return null; }
     }
