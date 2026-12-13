@@ -35,7 +35,7 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
         ("explorer", "Explorador de Arquivos", [@"%WinDir%\explorer.exe"], null),
     ];
 
-    /// <summary>Programas com arte fixa do próprio launcher (não personalizável): grid, hero, logo, ícone e capa larga.</summary>
+    /// <summary>Programas com arte fixa do próprio launcher (não personalizável): grid, hero, ícone e capa larga (sem logo, para o nome aparecer).</summary>
     public static readonly string[] FixedArtKeys = ["claude", "explorer"];
 
     public static bool HasFixedArt(GameEntry game) =>
@@ -85,7 +85,7 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
         }
         entry.GridImagePath = Art("grid");
         entry.HeroImagePath = Art("hero");
-        entry.LogoImagePath = Art("logo");
+        // sem logo: o logo do launcher substitui o nome, e esta arte não tem nome (vale o título)
         entry.IconImagePath = Art("icon");
         entry.WideGridImagePath = Art("widegrid");
     }

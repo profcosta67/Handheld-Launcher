@@ -190,6 +190,14 @@ public sealed class GameTileViewModel : ViewModelBase
             return;
         }
 
+        // 0.31: programas fixos não são jogos — a busca por nome trazia um jogo chamado "Claude".
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(Game))
+        {
+            Description = Game.IsOwnedNotInstalled ? "Não instalado — abrir leva à página oficial de download." : "Programa fixo do launcher.";
+            _isLoadingDescription = false;
+            return;
+        }
+
         if (Game.Source == GameSource.Steam && Game.SteamAppId is { } appId)
         {
             try

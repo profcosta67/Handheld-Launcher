@@ -260,7 +260,7 @@ public sealed partial class MainViewModel
                 NeedsDownload(g.LogoImagePath) || NeedsDownload(g.WideGridImagePath) ||
                 NeedsDownload(g.IconImagePath);
 
-            var installedPending = installed.Where(HasPendingWork).ToList();
+            var installedPending = installed.Where(g => !HandheldLauncher.Core.Services.PinnedProgramsScanner.HasFixedArt(g)).Where(HasPendingWork).ToList();   // 0.31: arte fixa não busca nada
             var ownedPending = ownedEntries.Where(HasPendingWork).ToList();
 
             var total = installedPending.Count + ownedPending.Count;
