@@ -30,21 +30,64 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
         ("battlenet", "Battle.net", [@"%ProgramFiles(x86)%\Battle.net\Battle.net Launcher.exe", @"%ProgramFiles%\Battle.net\Battle.net Launcher.exe"], "https://download.battle.net/"),
         ("chrome", "Google Chrome", [@"%ProgramFiles%\Google\Chrome\Application\chrome.exe", @"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe", @"%LocalAppData%\Google\Chrome\Application\chrome.exe"], "https://www.google.com/chrome/"),
         ("edge", "Microsoft Edge", [@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", @"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"], "https://www.microsoft.com/edge/download"),
-        ("claude", "Claude", [@"%LocalAppData%\AnthropicClaude\claude.exe", @"%LocalAppData%\Programs\Claude\Claude.exe", @"%ProgramFiles%\Claude\Claude.exe",
+        ("claude", "Claude", ["appx:Claude_pzs8sxrjxfjjc", @"%LocalAppData%\AnthropicClaude\claude.exe", @"%LocalAppData%\Programs\Claude\Claude.exe", @"%ProgramFiles%\Claude\Claude.exe",
             @"%AppData%\Microsoft\Windows\Start Menu\Programs\Anthropic\Claude.lnk", @"%AppData%\Microsoft\Windows\Start Menu\Programs\Claude.lnk", @"%ProgramData%\Microsoft\Windows\Start Menu\Programs\Claude.lnk"], "https://claude.ai/download"),
         ("explorer", "Explorador de Arquivos", [@"%WinDir%\explorer.exe"], null),
     ];
 
+    /// <summary>Programas com arte fixa do próprio launcher (não personalizável): grid, hero, logo, ícone e capa larga.</summary>
+    public static readonly string[] FixedArtKeys = ["claude", "explorer"];
+
+    public static bool HasFixedArt(GameEntry game) =>
+        IsPinned(game) && FixedArtKeys.Contains(game.Id[IdPrefix.Length..], StringComparer.Ordinal);
+
     private readonly Func<string, bool> _fileExists;
     private readonly Func<string, string> _expand;
+    private readonly string? _fixedArtDir;
+    private readonly Func<string, string?>? _resolveAppx;
 
     public PinnedProgramsScanner() : this(File.Exists, Environment.ExpandEnvironmentVariables) { }
 
+    /// <param name="fixedArtDir">Pasta com {chave}_grid/hero/logo/icon/widegrid.png.</param>
+    /// <param name="resolveAppx">Família de pacote da Microsoft Store (ex.: Claude_pzs8sxrjxfjjc) → AppUserModelId instalado, ou null.</param>
+    public PinnedProgramsScanner(string? fixedArtDir, Func<string, string?>? resolveAppx)
+        : this(File.Exists, Environment.ExpandEnvironmentVariables, fixedArtDir, resolveAppx) { }
+
     /// <summary>Para testes: existência de arquivo e expansão de variáveis controladas.</summary>
-    public PinnedProgramsScanner(Func<string, bool> fileExists, Func<string, string> expand)
+    public PinnedProgramsScanner(Func<string, bool> fileExists, Func<string, string> expand,
+        string? fixedArtDir = null, Func<string, string?>? resolveAppx = null)
     {
         _fileExists = fileExists;
         _expand = expand;
+        _fixedArtDir = fixedArtDir;
+        _resolveAppx = resolveAppx;
+    }
+
+    /// <summary>"appx:Família" → endereço shell:AppsFolder do app instalado (Microsoft Store), ou null.</summary>
+    private string? ResolveAppx(string candidate)
+    {
+        if (!candidate.StartsWith("appx:", StringComparison.Ordinal) || _resolveAppx is null) return null;
+        try
+        {
+            var aumid = _resolveAppx(candidate[5..]);
+            return string.IsNullOrWhiteSpace(aumid) ? null : @"shell:AppsFolder\" + aumid;
+        }
+        catch { return null; }
+    }
+
+    private void ApplyFixedArt(GameEntry entry, string key)
+    {
+        if (_fixedArtDir is null || !FixedArtKeys.Contains(key, StringComparer.Ordinal)) return;
+        string? Art(string kind)
+        {
+            var path = Path.Combine(_fixedArtDir, $"{key}_{kind}.png");
+            return _fileExists(path) ? path : null;
+        }
+        entry.GridImagePath = Art("grid");
+        entry.HeroImagePath = Art("hero");
+        entry.LogoImagePath = Art("logo");
+        entry.IconImagePath = Art("icon");
+        entry.WideGridImagePath = Art("widegrid");
     }
 
     public IReadOnlyList<GameEntry> ScanInstalledGames()
@@ -53,12 +96,30 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
         var list = new List<GameEntry>();
         foreach (var (key, title, paths, downloadUrl) in Candidates)
         {
-            var found = paths.Select(_expand).FirstOrDefault(p => !p.Contains('%') && _fileExists(p));
+            // app da Microsoft Store (ex.: Claude): abre por shell:AppsFolder
+            var appx = paths.Select(ResolveAppx).FirstOrDefault(a => a is not null);
+            if (appx is not null)
+            {
+                var storeEntry = new GameEntry
+                {
+                    Id = IdPrefix + key,
+                    Title = title,
+                    Source = GameSource.Manual,
+                    LaunchUri = appx,
+                    IsApplication = true,
+                };
+                ApplyFixedArt(storeEntry, key);
+                list.Add(storeEntry);
+                continue;
+            }
+
+            var found = paths.Where(p => !p.StartsWith("appx:", StringComparison.Ordinal)).Select(_expand)
+                .FirstOrDefault(p => !p.Contains('%') && _fileExists(p));
             if (found is null)
             {
                 // 0.31 (pedido de 13/12): aparece mesmo sem instalar; abrir leva à página oficial de download
                 if (downloadUrl is null) continue;
-                list.Add(new GameEntry
+                var missing = new GameEntry
                 {
                     Id = IdPrefix + key,
                     Title = title,
@@ -66,11 +127,13 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
                     LaunchUri = downloadUrl,
                     IsApplication = true,
                     IsOwnedNotInstalled = true,
-                });
+                };
+                ApplyFixedArt(missing, key);
+                list.Add(missing);
                 continue;
             }
             var isShortcut = found.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
-            list.Add(new GameEntry
+            var entry = new GameEntry
             {
                 Id = IdPrefix + key,
                 Title = title,
@@ -79,7 +142,9 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
                 LaunchUri = isShortcut ? found : null,
                 WorkingDirectory = isShortcut ? null : Path.GetDirectoryName(found),
                 IsApplication = true,
-            });
+            };
+            ApplyFixedArt(entry, key);
+            list.Add(entry);
         }
         return list;
     }

@@ -45,7 +45,8 @@ public sealed partial class MainViewModel
         {
             Add("▶ Abrir", () => OpenGameFromMenu(game));
             Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));
-            Add("🎨 Personalizar", () => OpenPersonalizeMenu(game));
+            if (!HandheldLauncher.Core.Services.PinnedProgramsScanner.HasFixedArt(game))   // Claude e Explorador: arte fixa
+                Add("🎨 Personalizar", () => OpenPersonalizeMenu(game));
             return;
         }
         Add("▶ Abrir jogo", () => OpenGameFromMenu(game));

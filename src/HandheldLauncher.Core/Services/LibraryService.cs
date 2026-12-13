@@ -115,8 +115,13 @@ public sealed class LibraryService : ILibraryService
                     continue;
                 }
 
+                var fixedArt = PinnedProgramsScanner.HasFixedArt(game)
+                    ? (game.GridImagePath, game.HeroImagePath, game.LogoImagePath, game.IconImagePath, game.WideGridImagePath)
+                    : default;
                 ApplyOverride(game, _cachedOverrides);
                 if (PinnedProgramsScanner.IsPinned(game)) game.IsApplication = true;   // fixo: sempre em Programas
+                if (PinnedProgramsScanner.HasFixedArt(game) && fixedArt.GridImagePath is not null)
+                    (game.GridImagePath, game.HeroImagePath, game.LogoImagePath, game.IconImagePath, game.WideGridImagePath) = fixedArt;   // arte fixa vence
                 merged.Add(game);
             }
         }

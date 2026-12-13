@@ -99,6 +99,8 @@
   
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- 0.31: arte fixa dos programas fixos Claude e Explorador (gerada por tools/art/pinned-programs-art.py) -->
+    <None Include="Assets\Pinned\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows10.0.19041.0'">

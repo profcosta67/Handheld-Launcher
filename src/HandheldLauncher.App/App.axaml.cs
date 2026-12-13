@@ -89,7 +89,8 @@ public partial class App : Application
                 [new EpicLibraryScanner(), new GogLibraryScanner(), new UbisoftLibraryScanner(), new EaLibraryScanner(),
                  new EdenLibraryScanner(appSettings.EdenExecutablePath, appSettings.EdenRomFolders),
                  new PortsLibraryScanner(appSettings.PortsFolders),
-                 new PinnedProgramsScanner()]);   // 0.31: atalhos fixos em Programas (por último: o manual vence)
+                 new PinnedProgramsScanner(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Pinned"),
+                     HandheldLauncher.App.Platform.StoreApps.ResolveAumid)]);   // 0.31: atalhos fixos em Programas (por último: o manual vence)
             var gameLauncher = new GameLauncher();
 
             SteamGridDbClient.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;

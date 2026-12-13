@@ -50,4 +50,27 @@ public class PinnedProgramsScannerTests
         Assert.Equal(lnk, claude.LaunchUri);
         Assert.Null(claude.ExecutablePath);
     }
+
+    [Fact]
+    public void StoreApp_AndFixedArt()
+    {
+        var art = @"C:\HL\Assets\Pinned";
+        bool Exists(string p) => p.StartsWith(art) || p == @"C:\Windows\explorer.exe";
+        var games = new PinnedProgramsScanner(Exists, p => p.Replace("%WinDir%", @"C:\Windows"), art,
+            family => family == "Claude_pzs8sxrjxfjjc" ? "Claude_pzs8sxrjxfjjc!Claude" : null).ScanInstalledGames();
+
+        var claude = games.Single(g => g.Id == "pinned_claude");
+        Assert.False(claude.IsOwnedNotInstalled);
+        Assert.Equal(@"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude", claude.LaunchUri);
+        Assert.True(PinnedProgramsScanner.HasFixedArt(claude));
+        Assert.EndsWith("claude_grid.png", claude.GridImagePath);
+        Assert.EndsWith("claude_widegrid.png", claude.WideGridImagePath);
+
+        var explorer = games.Single(g => g.Id == "pinned_explorer");
+        Assert.EndsWith("explorer_hero.png", explorer.HeroImagePath);
+
+        var steam = games.Single(g => g.Id == "pinned_steam");
+        Assert.False(PinnedProgramsScanner.HasFixedArt(steam));
+        Assert.Null(steam.GridImagePath);
+    }
 }
