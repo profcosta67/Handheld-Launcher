@@ -36,6 +36,7 @@ public sealed partial class MainViewModel
         ContextMenuItems.Clear(); _contextMenuActions.Clear();
         void Add(string label, Action action) { ContextMenuItems.Add(new ContextMenuItemViewModel(label)); _contextMenuActions.Add(action); }
         var game = target.Game;
+        if (game.IsOwnedNotInstalled && HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game)) { Add("📥 Baixar o instalador oficial", () => OpenGameFromMenu(game)); return; }
         if (game.IsOwnedNotInstalled) { Add("📥 Instalar", () => OpenGameFromMenu(game)); return; }
         if (IsCloudEntry(game)) { Add("☁ Jogar na nuvem", () => { CloseContextMenu(); OpenCloudEntry(game); }); return; }
 

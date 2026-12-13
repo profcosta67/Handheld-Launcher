@@ -146,11 +146,11 @@ internal static class PrivilegedHelper
             {
                 // pedido curto, com prazo: quem conecta e fica calado não segura uma instância do pipe
                 using var cts = new CancellationTokenSource(2000);
-                var line = await ReadBoundedLineAsync(server, 256, cts.Token);
+                var line = await ReadBoundedLineAsync(server, 256, cts.Token).ConfigureAwait(false);
                 if (line is null) return;
                 var reply = Encoding.UTF8.GetBytes(Handle(line) + "\n");
-                await server.WriteAsync(reply, CancellationToken.None);
-                await server.FlushAsync();
+                await server.WriteAsync(reply, CancellationToken.None).ConfigureAwait(false);
+                await server.FlushAsync().ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { DebugLog.Write($"[AJUDANTE] Conexão falhou: {ex.GetType().Name}: {ex.Message}"); }
@@ -164,7 +164,7 @@ internal static class PrivilegedHelper
         var count = 0;
         while (count < max)
         {
-            var n = await stream.ReadAsync(buffer.AsMemory(count, max - count), token);
+            var n = await stream.ReadAsync(buffer.AsMemory(count, max - count), token).ConfigureAwait(false);
             if (n == 0) return null;
             var end = Array.IndexOf(buffer, (byte)'\n', count, n);
             count += n;
@@ -336,7 +336,13 @@ internal static class PrivilegedHelperClient
     /// local, para o pedido atrasado do ajudante não atropelar um mais novo.
     /// Depois de 3 falhas de conexão seguidas, descansa 30 s antes de tentar de novo.
     /// </summary>
-    private static string? Send(string request, int timeoutMs)
+    private static string? Send(string request, int timeoutMs) =>
+        // 0.31 beta.103 → beta.104: chamado também na thread da interface. Esperar uma tarefa assíncrona
+        // ali travava o launcher (a continuação precisava da própria thread que esperava): ARC Raiders
+        // ficava em "Abrindo…" e o Quick Settings não abria. Tudo roda fora da thread da interface.
+        Task.Run(() => SendCore(request, timeoutMs)).GetAwaiter().GetResult();
+
+    private static string? SendCore(string request, int timeoutMs)
     {
         if (Environment.TickCount64 < Interlocked.Read(ref _downUntil)) return null;
         NamedPipeClientStream? pipe = null;
@@ -352,7 +358,7 @@ internal static class PrivilegedHelperClient
             try
             {
                 var bytes = Encoding.UTF8.GetBytes(request + "\n");
-                pipe.WriteAsync(bytes, cts.Token).AsTask().GetAwaiter().GetResult();
+                pipe.WriteAsync(bytes, cts.Token).AsTask().ConfigureAwait(false).GetAwaiter().GetResult();
                 pipe.Flush();
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException)
@@ -362,7 +368,7 @@ internal static class PrivilegedHelperClient
             }
             try
             {
-                var reply = PrivilegedHelper.ReadBoundedLineAsync(pipe, 512, cts.Token).GetAwaiter().GetResult();
+                var reply = PrivilegedHelper.ReadBoundedLineAsync(pipe, 512, cts.Token).ConfigureAwait(false).GetAwaiter().GetResult();
                 Interlocked.Exchange(ref _hangsInRow, 0);
                 return reply ?? "err sem resposta";
             }

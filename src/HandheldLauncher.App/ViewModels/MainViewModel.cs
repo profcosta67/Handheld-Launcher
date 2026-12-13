@@ -1065,9 +1065,6 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     {
         if (SelectedTile is null) return;
         var game = SelectedTile.Game;
-        if (game.IsOwnedNotInstalled) { if (game.SteamAppId is { } ownedAppId) _launcher.OpenSteamInstaller(ownedAppId); return; }
-        if (IsCloudEntry(game)) { OpenCloudEntry(game); return; }
-
         // 0.31: atalhos fixos (Steam, Chrome, Explorador…) só abrem — sem sessão de jogo nem vigia
         // (vários passam a janela para um processo que já estava aberto e saem na hora).
         if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game))
@@ -1075,6 +1072,7 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
             try
             {
                 _launcher.Launch(game);
+                if (game.IsOwnedNotInstalled) { DebugLog.Write($"[PROGRAMA] '{game.Title}' não instalado — abrindo a página oficial de download."); PinnedProgramOpened?.Invoke(this, game); return; }
                 _library.MarkLaunched(game.Id);
                 DebugLog.Write($"[PROGRAMA] '{game.Title}' aberto (atalho fixo).");
                 PinnedProgramOpened?.Invoke(this, game);
@@ -1082,6 +1080,9 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
             catch (Exception ex) { DebugLog.Write($"[PROGRAMA] Falha ao abrir '{game.Title}': {ex.Message}"); }
             return;
         }
+
+        if (game.IsOwnedNotInstalled) { if (game.SteamAppId is { } ownedAppId) _launcher.OpenSteamInstaller(ownedAppId); return; }
+        if (IsCloudEntry(game)) { OpenCloudEntry(game); return; }
 
         // v0.25.5 (Camada 1): sem administrador o TDP/ventoinha não aplicam — avisa
         // antes de lançar e oferece reiniciar elevado (UAC uma vez).
