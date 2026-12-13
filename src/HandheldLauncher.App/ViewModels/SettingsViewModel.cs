@@ -364,6 +364,12 @@ public sealed class SettingsViewModel : ViewModelBase
 
     private int _tileSizeIndex = 1;
     public int TileSizeIndex { get => _tileSizeIndex; set => SetField(ref _tileSizeIndex, value); }
+    private int _qsStyleIndex;
+    /// <summary>0.31: estilo do Quick Settings (0 Abas, 1 Lista, 2 Resumo).</summary>
+    public int QsStyleIndex { get => _qsStyleIndex; set => SetField(ref _qsStyleIndex, value); }
+    private bool _showFirstRunAgain;
+    /// <summary>0.31: mostra o assistente de boas-vindas na próxima abertura do launcher.</summary>
+    public bool ShowFirstRunAgain { get => _showFirstRunAgain; set => SetField(ref _showFirstRunAgain, value); }
 
     private int _layoutIndex;
     public int LayoutIndex
@@ -698,6 +704,7 @@ public sealed class SettingsViewModel : ViewModelBase
         FontIndex = Math.Clamp(settings.UiFont, 0, HandheldLauncher.App.Platform.ThemeManager.Fonts.Length - 1);
         FontSizeIndex = Math.Clamp(settings.UiFontSize, 0, 2);
         TileSizeIndex = Math.Clamp(settings.TileSize, 0, 2);
+        QsStyleIndex = Math.Clamp(settings.QsStyle, 0, 2);
         LayoutIndex = LayoutThemeIndex == 3 ? 1 : (settings.VerticalLayout ? 1 : 0);
         Animations = settings.Animations;
         SoundEffects = settings.SoundEffects;
@@ -950,6 +957,8 @@ public sealed class SettingsViewModel : ViewModelBase
             : Math.Clamp(FontIndex, 0, HandheldLauncher.App.Platform.ThemeManager.Fonts.Length - 1);
         settings.UiFontSize = Math.Clamp(FontSizeIndex, 0, 2);
         settings.TileSize = Math.Clamp(TileSizeIndex, 0, 2);
+        settings.QsStyle = Math.Clamp(QsStyleIndex, 0, 2);
+        if (ShowFirstRunAgain) settings.FirstRunDone = false;
         // Com o Cartoon ativo a grade é fixa: não mexer na preferência guardada,
         // para os outros layouts voltarem à disposição que o usuário tinha.
         if (!cartoon) settings.VerticalLayout = LayoutIndex == 1;

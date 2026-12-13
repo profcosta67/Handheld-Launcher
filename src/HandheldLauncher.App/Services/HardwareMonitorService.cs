@@ -60,6 +60,10 @@ public class HardwareMonitorService : IHardwareMonitorService
     }
     public float? GetCpuTemperature()
     {
+        // 0.31: sem administrador o LibreHardwareMonitor não lê a temperatura; pede ao ajudante privilegiado.
+        if (!HandheldLauncher.App.Platform.ElevationService.IsElevated && !HandheldLauncher.App.Platform.WindowsHardwareService.IsHelperProcess
+            && HandheldLauncher.App.Platform.PrivilegedHelperClient.Temperature() is { } viaHelper)
+            return viaHelper;
         lock (_sync)
         {
         float? cpuTemp = null;

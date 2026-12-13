@@ -36,9 +36,19 @@ public sealed partial class MainViewModel
         ContextMenuItems.Clear(); _contextMenuActions.Clear();
         void Add(string label, Action action) { ContextMenuItems.Add(new ContextMenuItemViewModel(label)); _contextMenuActions.Add(action); }
         var game = target.Game;
+        if (game.IsOwnedNotInstalled && HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game)) { Add("📥 Baixar o instalador oficial", () => OpenGameFromMenu(game)); return; }
         if (game.IsOwnedNotInstalled) { Add("📥 Instalar", () => OpenGameFromMenu(game)); return; }
         if (IsCloudEntry(game)) { Add("☁ Jogar na nuvem", () => { CloseContextMenu(); OpenCloudEntry(game); }); return; }
 
+        // 0.31: atalho fixo — só abrir, favoritar e personalizar a arte
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game))
+        {
+            Add("▶ Abrir", () => OpenGameFromMenu(game));
+            Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));
+            if (!HandheldLauncher.Core.Services.PinnedProgramsScanner.HasFixedArt(game))   // Claude e Explorador: arte fixa
+                Add("🎨 Personalizar", () => OpenPersonalizeMenu(game));
+            return;
+        }
         Add("▶ Abrir jogo", () => OpenGameFromMenu(game));
         if (HasGameDetails(game)) Add("ℹ Detalhes do jogo", () => OpenGameDetails(game));
         Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));

@@ -475,7 +475,31 @@ public partial class OverlayWindow
             NewQsPanel.SetHud(_currentHudIndex);
             DebugLog.Write($"[HUD] Preset escolhido no QS: '{PerformanceHud.PresetNames[_currentHudIndex]}'.");
         };
-        NewQsPanel.ResolutionRequested += (_, button) => ApplyResolutionFromQs(button.Tag?.ToString() ?? string.Empty);
+        NewQsPanel.ResolutionRequested += (_, button) =>
+        {
+            ApplyResolutionFromQs(button.Tag?.ToString() ?? string.Empty);
+            DispatcherTimer.RunOnce(RefreshQsRefreshRates, TimeSpan.FromMilliseconds(1500));   // os Hz mudam com a resolução
+        };
+        NewQsPanel.RefreshRateRequested += (_, hz) => ApplyRefreshFromQs(hz);
+        // 0.31: "Aplicar" da dica do jogo — a sugestão de gráficos.
+        NewQsPanel.InsightActionRequested += async (_, action) =>
+        {
+            try
+            {
+                switch (action)
+                {
+                    case "amd": await RequestFrameGenAsync(HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd); break;
+                    case "lossless": await RequestFrameGenAsync(HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless); break;
+                    case "sharpen": await RequestAmdFeatureAsync("sharpen"); break;
+                    case "rsr1080":
+                        ApplyResolutionFromQs("1920x1080");
+                        await System.Threading.Tasks.Task.Delay(1500);
+                        await RequestAmdFeatureAsync("rsr");
+                        break;
+                }
+            }
+            catch (Exception ex) { DebugLog.Write($"[QS] Dica do jogo: não consegui aplicar '{action}': {ex.Message}"); }
+        };
         NewQsPanel.FanRequested += (_, button) => OnFanClick(button, new RoutedEventArgs());
         NewQsPanel.ColorRequested += (_, button) => OnColorClick(button, new RoutedEventArgs());
         NewQsPanel.MultiplierRequested += (_, button) => OnMultiplierClick(button, new RoutedEventArgs());
@@ -502,7 +526,17 @@ public partial class OverlayWindow
             var saved = SaveCurrentAsRecipe(gameId, title);
             NewQsPanel.SetRecipeStatus(saved is null
                 ? "Não consegui salvar a receita agora."
-                : $"✅ Receita salva. Ela será aplicada na próxima vez que você abrir {title}.");
+                : LastSaveWasScreen
+                    ? $"✅ Receita desta tela salva. {title} vai usá-la sempre que abrir nesta tela (as outras telas seguem a receita normal)."
+                    : $"✅ Receita salva. Ela será aplicada na próxima vez que você abrir {title}.");
+        };
+        // 0.31: receita padrão (jogos sem receita própria).
+        NewQsPanel.SaveDefaultRecipeRequested += (_, _) =>
+        {
+            var saved = SaveCurrentAsDefaultRecipe();
+            NewQsPanel.SetRecipeStatus(saved is null
+                ? "Não consegui salvar a receita padrão agora."
+                : "✅ Receita padrão salva. Vale para todo jogo que não tem receita própria.");
         };
         NewQsPanel.CloseRequested += (_, _) =>
         {
@@ -567,6 +601,7 @@ public partial class OverlayWindow
     /// <summary>Refresca o estado visível do painel novo a cada abertura.</summary>
     private void RefreshNewQsPanel()
     {
+        try { NewQsPanel.SetStyle(AppSettingsStore.Load().QsStyle); } catch { }
         NewQsPanel.SetBrightness((int)Math.Round(BrightnessSlider?.Value ?? 70));
         NewQsPanel.SetScreenInfo(TxtScreenInfo?.Text ?? "—");
         NewQsPanel.SetBattery(_viewModel.BatteryStatusText);
@@ -596,6 +631,12 @@ public partial class OverlayWindow
                 current = $"{Math.Max(cw, chh)}x{Math.Min(cw, chh)}";
             NewQsPanel.SetResolutions(presets, current);
         }
+        RefreshQsRefreshRates();
+        // 0.31: dica do jogo aberto (diário cruzado).
+        var insightGame = HandheldLauncher.App.Platform.GameSessionInfo.RunningGameId;
+        var insight = insightGame is null ? null : HandheldLauncher.App.Platform.GameEnergyCache.Get(insightGame)?.Insight;
+        NewQsPanel.SetInsight(insight?.Text, insight?.TargetFps, insight?.SuggestedAction);
+        NewQsPanel.RefreshSummary();   // Resumo já abre com bateria e TDP atuais
     }
 
     /// <summary>

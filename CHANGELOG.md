@@ -3,6 +3,9 @@
 Mais recente primeiro. Cada versão tem notas completas em [`release-notes/`](release-notes/).
 Betas não entram aqui: o que eles trazem aparece na versão estável que os junta.
 
+## [0.31.0] — 2026-12-13
+Diário de partidas com temperatura e Dica do jogo com Aplicar (meta, watts e gráficos na ordem jogo → aparelho → Lossless instalado), geração de quadros do jogo reconhecida na Unreal, Quick Settings em Abas, Lista ou Resumo, Hz e 1200p, Desligar tudo, receita padrão e por tela, downloads da Steam pelo log, não instalados por letra, programas fixos com download oficial, ajudante privilegiado para TDP/ventoinha, Adrenalin minimizado, minimizar para a barra de tarefas e assistente de boas-vindas. [Notas](release-notes/0.31.0.md)
+
 ## [0.30.0] — 2026-12-12
 Geração de quadros no launcher (AMD AFMF ou Lossless sem janela, nunca duas), gráficos AMD no Quick Settings (RSR, FSR 4.1, Anti-Lag, Nitidez, Chill) com regras de conflito, FG no HUD, Quick Settings novo em abas com brilho/volume/captura fixos, ícones e seletor segmentado, Travar FPS separado do modo inteligente, modo inteligente integrado à receita, jogo reconhecido quando o launcher reinicia e resoluções da tela em uso. [Notas](release-notes/0.30.0.md)
 

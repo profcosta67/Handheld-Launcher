@@ -55,7 +55,7 @@ public partial class OverlayWindow
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Chill) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) : null,
-                GameFrameGenDetector.Scan(gameDir));
+                InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid));   // 0.31: também a configuração da Unreal
         });
 
         bool limit;
@@ -77,6 +77,7 @@ public partial class OverlayWindow
             SmartFpsLimit = limit,
             GameFrameGen = gameFg,
         };
+        PublishGraphicsSnapshot();
 
         FrameGenStatus.Source = _gfx.FrameGen;   // indicador "FG" do HUD
 
@@ -91,14 +92,26 @@ public partial class OverlayWindow
             Usable(AmdGraphics.Feature.SuperResolution, rsr), Usable(AmdGraphics.Feature.Chill, chill));
     }
 
+    /// <summary>
+    /// 0.31 (log de 13/12: "Dica aplicada … lossless" sem nada depois): em vez de ignorar o pedido
+    /// calado quando outra mudança de gráficos está em andamento, espera ela terminar (até 5 s).
+    /// </summary>
+    private async Task<bool> WaitGraphicsIdleAsync(string what)
+    {
+        for (var i = 0; i < 25 && _gfxBusy; i++) await Task.Delay(200);
+        if (!_gfxBusy) return true;
+        DebugLog.Write($"[GRAFICOS] {what}: ignorado — outra mudança de gráficos ainda em andamento.");
+        return false;
+    }
+
     private async Task RequestFrameGenAsync(FrameGenSource source)
     {
-        if (_gfxBusy) return;
+        if (!await WaitGraphicsIdleAsync($"Geração de quadros → {source}")) return;
         _gfxBusy = true;
         try
         {
             await RefreshGraphicsAsync();   // decide sobre o estado real
-            if (_gfx.FrameGen == source) return;
+            if (_gfx.FrameGen == source) { DebugLog.Write($"[GRAFICOS] Geração de quadros → {source}: já estava."); return; }
             var decision = GraphicsPolicy.Request(_gfx, GraphicsFeature.FrameGen, source != FrameGenSource.Off, source);
             var notes = new List<string>(decision.Notes);
             if (decision.Allowed) notes.AddRange(await ApplyGraphicsAsync(_gfx, decision.State));
@@ -110,7 +123,6 @@ public partial class OverlayWindow
 
     private async Task RequestAmdFeatureAsync(string tag)
     {
-        if (_gfxBusy) return;
         var feature = tag switch
         {
             "antilag" => GraphicsFeature.AntiLag,
@@ -119,16 +131,26 @@ public partial class OverlayWindow
             "fsr4" => GraphicsFeature.Fsr4,
             "chill" => GraphicsFeature.Chill,
             "up-off" => GraphicsFeature.Rsr,   // "Sem ampliação": desliga RSR e FSR 4.1
+            "all-off" => GraphicsFeature.Rsr,  // 0.31: "Desligar tudo": geração de quadros e todos os recursos AMD
             _ => (GraphicsFeature?)null,
         };
         if (feature is null) return;
+        if (!await WaitGraphicsIdleAsync($"Recurso AMD '{tag}'")) return;
         _gfxBusy = true;
         try
         {
             await RefreshGraphicsAsync();
             GraphicsPolicy.Decision decision;
             bool on;
-            if (tag == "up-off")
+            if (tag == "all-off")
+            {
+                on = false;
+                decision = new GraphicsPolicy.Decision(true, _gfx with
+                {
+                    FrameGen = FrameGenSource.Off, AntiLag = false, Sharpening = false, Rsr = false, Fsr4 = false, Chill = false,
+                }, Array.Empty<string>());
+            }
+            else if (tag == "up-off")
             {
                 on = false;
                 decision = new GraphicsPolicy.Decision(true, _gfx with { Rsr = false, Fsr4 = false }, Array.Empty<string>());
@@ -169,6 +191,19 @@ public partial class OverlayWindow
     }
 
     /// <summary>Leva o driver/Lossless de <paramref name="from"/> para <paramref name="to"/>. Devolve avisos de falha.</summary>
+    /// <summary>0.31: o diário anota os gráficos de cada partida (para a dica do jogo).</summary>
+    private void PublishGraphicsSnapshot()
+    {
+        try
+        {
+            var (res, _) = ReadDisplay();
+            GameSessionInfo.Graphics = new GameSessionInfo.GraphicsSnapshot(
+                _gfx.FrameGen switch { FrameGenSource.Amd => "amd", FrameGenSource.Lossless => "lossless", _ => _gfx.GameFrameGen == true ? "game" : "off" },
+                _gfx.Rsr, _gfx.Sharpening, res, DisplayIdentity.CurrentKey());
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+
     private async Task<List<string>> ApplyGraphicsAsync(GraphicsState from, GraphicsState to)
     {
         var failures = new List<string>();
@@ -260,7 +295,7 @@ public partial class OverlayWindow
         if (on)
         {
             var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
-            if (GameFrameGenDetector.Scan(gameDir) == true)
+            if (InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid) == true)
             {
                 DebugLog.Write("[RECEITA] Geração de quadros da AMD não ligada: o jogo está com a dele ligada.");
                 return false;

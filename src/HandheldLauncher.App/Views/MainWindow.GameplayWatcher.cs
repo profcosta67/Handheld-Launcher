@@ -29,7 +29,18 @@ namespace HandheldLauncher.App.Views;
 // Extraído de MainWindow.axaml.cs (v0.16) — nenhuma mudança de comportamento.
 public partial class MainWindow : Window
 {
-    private static System.Collections.Generic.List<(IntPtr Hwnd, string Title, uint Pid)> GetAllVisibleWindows()
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct WatcherRect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowRect")]
+    private static extern bool WatcherGetWindowRect(IntPtr hWnd, out WatcherRect rect);
+
+    /// <summary>
+    /// Janelas visíveis com título. 0.31 (log do Postal 2: janela do jogo sem título, '' (Postal2)):
+    /// com <paramref name="includeUntitled"/>, entram também as sem título de pelo menos 640x360 —
+    /// só a procura pelo nome do executável usa isso (a por título as ignoraria de qualquer jeito).
+    /// </summary>
+    private static System.Collections.Generic.List<(IntPtr Hwnd, string Title, uint Pid)> GetAllVisibleWindows(bool includeUntitled = false)
     {
         var results = new System.Collections.Generic.List<(IntPtr, string, uint)>();
         try
@@ -41,9 +52,13 @@ public partial class MainWindow : Window
                     if (!IsWindowVisible(hWnd)) return true;
                     var sb = new System.Text.StringBuilder(512);
                     var len = GetWindowText(hWnd, sb, sb.Capacity);
-                    if (len <= 0) return true;
-                    var title = sb.ToString();
-                    if (string.IsNullOrWhiteSpace(title)) return true;
+                    var title = len > 0 ? sb.ToString() : string.Empty;
+                    if (string.IsNullOrWhiteSpace(title))
+                    {
+                        if (!includeUntitled) return true;
+                        if (!WatcherGetWindowRect(hWnd, out var r) || r.Right - r.Left < 640 || r.Bottom - r.Top < 360) return true;
+                        title = string.Empty;
+                    }
                     GetWindowThreadProcessId(hWnd, out var pid);
                     results.Add((hWnd, title, pid));
                 }
@@ -281,7 +296,7 @@ private void SetAddButtonFocused(bool focused)
         }
         catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
-        var windows = GetAllVisibleWindows();
+        var windows = GetAllVisibleWindows(includeUntitled: true);
         bool found = false;
         IntPtr foundHwnd = IntPtr.Zero;
         uint foundPid = 0;
@@ -310,6 +325,7 @@ private void SetAddButtonFocused(bool focused)
             foreach (var w in windows)
             {
                 if (w.Pid != (uint)launchedPid) continue;
+                if (string.IsNullOrEmpty(w.Title)) continue;   // 0.31: janela sem título só pela procura por executável
                 found = true;
                 foundHwnd = w.Hwnd;
                 foundPid = w.Pid;
@@ -326,6 +342,8 @@ private void SetAddButtonFocused(bool focused)
                     // v0.28: sem Process.ProcessName (tirava um retrato de todos os processos por janela).
                     var procName = ProcessNames.TryGet(w.Pid);
                     if (procName is null) continue;
+                    // janela sem título (0.31): só com o nome exato do executável
+                    if (string.IsNullOrEmpty(w.Title) && procName != exeHint) continue;
                     if (procName == exeHint || procName.Contains(exeHint) || exeHint.Contains(procName))
                     {
                         found = true;

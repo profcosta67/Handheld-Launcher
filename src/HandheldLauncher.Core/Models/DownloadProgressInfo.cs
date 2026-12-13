@@ -17,6 +17,12 @@ public sealed class DownloadProgressInfo
 {
     public required string Title { get; set; }
 
+    /// <summary>0.31: appid na Steam (para cruzar com o content_log).</summary>
+    public string? AppId { get; set; }
+
+    /// <summary>0.31: o que a Steam está fazendo — "Baixando", "Atualizando arquivos", "Pausado" ou "Na fila".</summary>
+    public string Phase { get; set; } = "Baixando";
+
     public GameSource Source { get; set; } = GameSource.Steam;
 
     /// <summary>0-100.</summary>
@@ -38,8 +44,9 @@ public sealed class DownloadProgressInfo
     {
         get
         {
-            var percent = $"{PercentComplete:0}%";
-            if (BytesPerSecond is not { } speed || speed <= 0) return percent;
+            if (Phase is "Na fila" or "Pausado") return Phase;
+            var percent = $"{Phase} · {PercentComplete:0}%";
+            if (Phase != "Baixando" || BytesPerSecond is not { } speed || speed <= 0) return percent;
 
             var mbps = speed / (1024 * 1024);
             var text = $"{percent} · {mbps.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} MB/s";

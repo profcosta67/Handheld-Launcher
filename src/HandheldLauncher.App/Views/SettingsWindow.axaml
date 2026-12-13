@@ -220,6 +220,13 @@
             <Border Classes="settingsCard">
               <StackPanel Spacing="8">
                 <TextBlock Text="Layout e Comportamento" Classes="sectionTitle" />
+                <TextBlock Text="Estilo do Quick Settings" Classes="label"/>
+                <ComboBox SelectedIndex="{Binding QsStyleIndex}" HorizontalAlignment="Stretch" Height="36">
+                  <ComboBoxItem Content="Abas (Desempenho, Gráficos, Tela)" />
+                  <ComboBoxItem Content="Lista (tudo numa coluna, por seção)" />
+                  <ComboBoxItem Content="Resumo (FPS, TDP, temperatura e bateria no topo)" />
+                </ComboBox>
+                <CheckBox IsChecked="{Binding ShowFirstRunAgain}" Content="Mostrar o assistente de boas-vindas na próxima abertura" Margin="0,4,0,0" />
                 <TextBlock Text="Layout da Biblioteca" Classes="label"/>
                 <ComboBox SelectedIndex="{Binding LayoutIndex}" IsEnabled="{Binding !IsCartoonThemeActive}" HorizontalAlignment="Stretch" Height="36">
                   <ComboBoxItem Content="Fileira horizontal (rola pros lados)" />
@@ -592,8 +599,8 @@
         <TextBlock TextWrapping="Wrap" Classes="subtle" MaxWidth="480"
                    Text="Risco: alguns anti-cheats de jogos competitivos podem interpretar um processo suspenso como manipulação e banir a conta. Usa por tua conta e risco — em jogos com anti-cheat, deixa desligado." />
         <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-          <Button Classes="pill" Content="Cancelar" Click="OnFreezeCancelClick" />
-          <Button Classes="pill primary" Content="Aceito o risco, ativar" Click="OnFreezeAcceptClick" />
+          <Button x:Name="BtnFreezeCancel" Classes="pill" Content="Cancelar" Click="OnFreezeCancelClick" />
+          <Button x:Name="BtnFreezeAccept" Classes="pill primary" Content="Aceito o risco, ativar" Click="OnFreezeAcceptClick" />
         </StackPanel>
       </StackPanel>
     </Border>

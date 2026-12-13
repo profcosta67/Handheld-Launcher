@@ -85,6 +85,15 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
         ViewModel = viewModel;
         InitializeComponent();
         DataContext = ViewModel;
+        // 0.31: o aviso de "congelar o jogo" (aberto pela linha da opção) recebe o cursor do controle.
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.IsFreezeConfirmOpen) && ViewModel.IsFreezeConfirmOpen)
+            {
+                _freezeAcceptFocused = false;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => BtnFreezeCancel.Focus());
+            }
+        };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         _settings = AppSettingsStore.Load();
@@ -203,6 +212,29 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
         if (_accountsWindow is { IsVisible: true } accounts)
         {
             DialogGamepadNavigator.Handle(accounts, action);
+            return true;
+        }
+
+        // 0.31: aviso de "congelar o jogo" aberto: o controle é dele (◀ ▶ escolhem, A confirma, B cancela).
+        if (ViewModel.IsFreezeConfirmOpen)
+        {
+            switch (action)
+            {
+                case GamepadAction.MoveLeft: _freezeAcceptFocused = false; break;
+                case GamepadAction.MoveRight: _freezeAcceptFocused = true; break;
+                case GamepadAction.Confirm:
+                    if (_freezeAcceptFocused || BtnFreezeAccept.IsFocused) OnFreezeAcceptClick(null, new RoutedEventArgs());
+                    else OnFreezeCancelClick(null, new RoutedEventArgs());
+                    _freezeAcceptFocused = false;
+                    FocusActiveContent();
+                    return true;
+                case GamepadAction.Back:
+                    OnFreezeCancelClick(null, new RoutedEventArgs());
+                    _freezeAcceptFocused = false;
+                    FocusActiveContent();
+                    return true;
+            }
+            (_freezeAcceptFocused ? BtnFreezeAccept : BtnFreezeCancel).Focus();
             return true;
         }
 
@@ -873,6 +905,18 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
         }
 
         ViewModel.IsFreezeConfirmOpen = true;
+        _freezeAcceptFocused = false;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => BtnFreezeCancel.Focus());   // o cursor vai para o aviso
+    }
+
+    private bool _freezeAcceptFocused;
+
+    /// <summary>Devolve o foco ao item de conteúdo atual depois do aviso.</summary>
+    private void FocusActiveContent()
+    {
+        if (_focusZone != FocusZone.Content) { FocusActiveTab(); return; }
+        var content = GetContentFocusables();
+        if (_contentIndex >= 0 && _contentIndex < content.Count) FocusControl(content[_contentIndex]);
     }
 
     private void OnFreezeAcceptClick(object? sender, RoutedEventArgs e)

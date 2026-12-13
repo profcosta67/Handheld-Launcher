@@ -117,8 +117,24 @@ public class WindowsHardwareService : IHardwareService
     public bool SetTdpMode(string mode)
     {
         if (!OperatingSystem.IsWindows()) return false;
-        lock (TdpApplyLock) return SetTdpModeCore(mode);
+        lock (TdpApplyLock)
+        {
+#if WINDOWS
+            // 0.31: pelo ajudante privilegiado quando ele estiver no ar; fora do ar, o caminho de sempre.
+            // (Dentro do próprio ajudante IsHelperProcess é verdadeiro: nunca encaminha para si mesmo.)
+            if (!IsHelperProcess && PrivilegedHelperClient.ShouldUse
+                && PrivilegedHelperClient.Tdp(mode, out var spl) is { } viaHelper)
+            {
+                if (viaHelper && spl > 0) Volatile.Write(ref _lastAppliedSplWatts, spl);
+                return viaHelper;
+            }
+#endif
+            return SetTdpModeCore(mode);
+        }
     }
+
+    /// <summary>0.31: verdadeiro no processo do ajudante privilegiado.</summary>
+    internal static bool IsHelperProcess { get; set; }
 
         private bool SetTdpModeCore(string mode)
     {

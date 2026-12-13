@@ -136,6 +136,50 @@ public partial class OverlayWindow
     /// O handler antigo só reconhecia os botões do painel antigo, por isso a
     /// mudança não surtia efeito (bug reportado a 09/11).
     /// </summary>
+    /// <summary>0.31: Hz aceitos na resolução atual (tela em uso) → cartão "Taxa de atualização" do QS.</summary>
+    private void RefreshQsRefreshRates()
+    {
+        if (NewQsPanel is null || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            var (res, hzText) = ReadDisplay();
+            var parts = (res ?? "").Split('x');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)) return;
+            var W = Math.Max(w, h); var H = Math.Min(w, h);
+            var rates = DisplayIdentity.ListModes()
+                .Where(m => Math.Max(m.Width, m.Height) == W && Math.Min(m.Width, m.Height) == H && m.Hz > 1)
+                .Select(m => m.Hz).Distinct().OrderBy(x => x).ToList();
+            // Muitos Hz (monitor): fica com os mais úteis — até 8, sempre com o atual e o maior.
+            var current = int.TryParse(hzText, out var c) ? c : 0;
+            if (rates.Count > 8)
+            {
+                var keep = rates.Where(x => x >= 48).ToList();
+                var picked = new SortedSet<int> { keep.Max() };
+                if (current > 0) picked.Add(current);
+                foreach (var x in new[] { 60, 120, 144, 165, 240, 90, 75, 100, 30 })
+                    if (picked.Count < 8 && keep.Contains(x)) picked.Add(x);
+                rates = picked.ToList();
+            }
+            NewQsPanel.SetRefreshRates(rates, current);
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+
+    /// <summary>0.31: troca só a taxa de atualização, mantendo a resolução atual.</summary>
+    private void ApplyRefreshFromQs(int hz)
+    {
+        var (res, _) = ReadDisplay();
+        var parts = (res ?? "").Split('x');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)) return;
+        _hardwareService.SetDisplayMode(w, h, hz);
+        // Mantém o "Hz atual" do painel antigo em dia (a troca de resolução reaproveita esse valor).
+        for (var i = 0; i < _refreshButtons.Length; i++)
+            if (_refreshButtons[i].Tag?.ToString() == hz.ToString()) { _currentHzIndex = i; break; }
+        UpdateScreenInfoText();
+        DispatcherTimer.RunOnce(UpdateScreenInfoText, TimeSpan.FromMilliseconds(1200));
+        DebugLog.Write($"[TELA] QS: {w}x{h}@{hz}Hz aplicado.");
+    }
+
     public void ApplyResolutionFromQs(string wxh)
     {
         var parts = (wxh ?? string.Empty).Split('x');

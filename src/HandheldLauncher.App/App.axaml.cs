@@ -47,6 +47,9 @@ public partial class App : Application
             // O manifesto exige elevação para que os controles de hardware
             // funcionem sem pedir UAC a cada ação.
             DebugLog.Write($"[ELEVACAO] Launcher a correr {(ElevationService.IsElevated ? "COMO ADMINISTRADOR" : "sem administrador (modo padrão)")}.");
+#if WINDOWS
+            PrivilegedHelperClient.StartIfNeeded();   // 0.31: ajudante privilegiado (TDP/ventoinha/temperatura)
+#endif
 
             // Aparece na "Saúde do aparelho": sem administrador, mascarar o
             // controle (HidHide) e escrever TDP não têm efeito.
@@ -85,7 +88,9 @@ public partial class App : Application
             var libraryService = new LibraryService(steamScanner, libraryStore, xboxFolderScanner, steamOwnedGamesClient,
                 [new EpicLibraryScanner(), new GogLibraryScanner(), new UbisoftLibraryScanner(), new EaLibraryScanner(),
                  new EdenLibraryScanner(appSettings.EdenExecutablePath, appSettings.EdenRomFolders),
-                 new PortsLibraryScanner(appSettings.PortsFolders)]);
+                 new PortsLibraryScanner(appSettings.PortsFolders),
+                 new PinnedProgramsScanner(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Pinned"),
+                     HandheldLauncher.App.Platform.StoreApps.ResolveAumid)]);   // 0.31: atalhos fixos em Programas (por último: o manual vence)
             var gameLauncher = new GameLauncher();
 
             SteamGridDbClient.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;
@@ -119,6 +124,8 @@ public partial class App : Application
             if (OperatingSystem.IsWindows())
                 _ = System.Threading.Tasks.Task.Run(async () =>
                 {
+                    // 0.31: o Adrenalin que abre junto com o Windows/launcher fica minimizado (3 min de vigia).
+                    AdrenalinHost.StartWindowGuard(TimeSpan.FromMinutes(3), "abertura do launcher");
                     if (AmdGraphics.Available)
                         FrameGenStatus.Source = AmdGraphics.IsEnabled(AmdGraphics.Feature.FluidMotionFrames) == true
                             ? HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd

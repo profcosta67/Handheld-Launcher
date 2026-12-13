@@ -32,6 +32,15 @@ public sealed class SessionRecord
 
     /// <summary>FPS médio em cada TDP usado na sessão (base da recomendação energética). null em sessões antigas.</summary>
     public List<TdpFpsBucket>? FpsByTdp { get; set; }
+
+    /// <summary>0.31: gráficos que mais valeram na partida (para a dica do jogo).</summary>
+    public string? FrameGen { get; set; }          // "off" | "amd" | "lossless"
+    public bool? Rsr { get; set; }
+    public bool? Sharpening { get; set; }
+    public string? Resolution { get; set; }        // "2560x1440"
+    public string? NativeResolution { get; set; }  // maior modo da tela usada
+    public double? AvgCpuTempC { get; set; }
+    public double? PeakCpuTempC { get; set; }
 }
 
 /// <summary>O que o diário sabe sobre o consumo de um jogo.</summary>

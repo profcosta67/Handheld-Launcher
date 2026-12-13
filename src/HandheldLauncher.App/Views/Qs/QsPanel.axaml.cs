@@ -101,10 +101,16 @@ public partial class QsPanel : UserControl
     {
         RecipeHost.Children.Clear();
         _recipeButtons.Clear();
-        _recipeSaveButton = MakeChip("💾", "Salvar receita");
+        _recipeSaveButton = MakeChip("💾", "Deste jogo");
         _recipeSaveButton.Click += (_, _) => RequestSaveRecipe();
         _recipeButtons.Add(_recipeSaveButton);
         RecipeHost.Children.Add(_recipeSaveButton);
+        // 0.31: receita padrão — vale para jogos sem receita própria (funciona sem jogo aberto).
+        var defaultButton = MakeChip("💾", "Padrão");
+        defaultButton.Tag = "default";
+        defaultButton.Click += (_, _) => SaveDefaultRecipeRequested?.Invoke(this, EventArgs.Empty);
+        _recipeButtons.Add(defaultButton);
+        RecipeHost.Children.Add(defaultButton);
         RefreshRecipeCard();
     }
 
@@ -118,8 +124,8 @@ public partial class QsPanel : UserControl
     {
         if (TxtRecipeStatus is null) return;
         TxtRecipeStatus.Text = _runningGameId is null
-            ? "Com um jogo aberto, salva o que está ligado aqui como a receita dele."
-            : $"Salva o que está ligado agora como a receita de {_runningGameTitle}.";
+            ? "Padrão: salva o que está ligado aqui para os jogos sem receita. Com um jogo aberto, salve também a dele."
+            : $"Deste jogo: receita de {_runningGameTitle} (no monitor vira a receita desta tela). Padrão: jogos sem receita.";
     }
 
     // O TDP demora ~500 ms a aplicar no EC: só mandamos depois de o dedo parar.
@@ -174,12 +180,16 @@ public partial class QsPanel : UserControl
         _cards.Add(AmdCard);
         _cards.Add(CaptureCard);
         _losslessButtons.AddRange(new[] { BtnFgOff, BtnFgAmd, BtnLosslessToggle, BtnLossless2x, BtnLossless3x, BtnLossless4x });
-        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill });
+        _amdButtons.AddRange(new[] { BtnUpOff, BtnRsr, BtnFsr4, BtnAntiLag, BtnSharpen, BtnChill, BtnGfxAllOff });
         _captureButtons.AddRange(new[] { BtnPrint, BtnRecord });
         _cards.Add(PowerPlanCard);
         _cards.Add(RecipeCard);
         _cards.Add(VolumeCard);   // 0.30: grupo 11 (fica fora das abas, junto do brilho)
         _cards.Add(FpsLimitBox);  // 0.30: grupo 12 (limite de FPS, aba Desempenho)
+        _cards.Add(RefreshCard);  // 0.31: grupo 13 (Hz, aba Tela)
+        _cards.Add(InsightCard);  // 0.31: grupo 14 (dica do jogo, aba Desempenho)
+        _insightNav.Add(BtnInsightApply);
+        _hiddenByFeature.Add(14);
         _fpsLimitNav.Add(BtnFpsLimitToggle);
         FpsLimitSlider.PropertyChanged += (_, e) =>
         {
@@ -243,6 +253,7 @@ public partial class QsPanel : UserControl
     public event EventHandler<int>? HudPresetRequested;
     /// <summary>0.29: "Salvar como receita deste jogo".</summary>
     public event EventHandler? SaveRecipeRequested;
+    public event EventHandler? SaveDefaultRecipeRequested;
 
     public string? RunningGameId => _runningGameId;
     public string RunningGameTitle => _runningGameTitle;
@@ -300,7 +311,7 @@ public partial class QsPanel : UserControl
     {
         TxtElevationWarning.Text = message;
         _elevationWarningWanted = true;
-        ElevationWarning.IsVisible = _tab == 0;
+        ElevationWarning.IsVisible = InView(4);
     }
 
     public void SetScreenInfo(string text) => TxtScreenInfo.Text = text;
@@ -365,6 +376,7 @@ public partial class QsPanel : UserControl
         try { fps = FpsProvider?.Invoke(); } catch { }
         TxtHeaderFps.Text = fps is { } v && v > 0 ? $"{Math.Round(v):0}" : "";
         TxtHeaderFpsUnit.Text = fps is { } w && w > 0 ? "FPS" : "";
+        RefreshSummary();
     }
 
     // ---- 0.30: abas (Desempenho, Gráficos, Tela, Sistema) ----
@@ -372,7 +384,7 @@ public partial class QsPanel : UserControl
     private readonly List<Button> _tabButtons = new();
     /// <summary>Grupos (índices de _cards) de cada aba, na ordem da tela. Brilho (0) e volume (11) ficam fora das abas.</summary>
     /// <summary>12/12: Sistema saiu — receita e plano de energia foram para Desempenho, captura ficou fixa.</summary>
-    private static readonly int[][] TabGroups = { new[] { 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 2, 5 } };
+    private static readonly int[][] TabGroups = { new[] { 14, 4, 12, 3, 9, 10 }, new[] { 6, 7 }, new[] { 1, 13, 2, 5 } };
     private const int VolumeGroup = 11, CaptureGroup = 8, FpsLimitGroup = 12;
     private static bool IsFixedGroup(int g) => g == 0 || g == VolumeGroup || g == CaptureGroup;
 
@@ -383,18 +395,61 @@ public partial class QsPanel : UserControl
 
     private void SelectTab(int index, bool focusContent)
     {
+        var previousTab = _tab;
         _tab = ((index % TabGroups.Length) + TabGroups.Length) % TabGroups.Length;
         for (var i = 0; i < _tabButtons.Count; i++) _tabButtons[i].Classes.Set("active", i == _tab);
-        var visible = new HashSet<int>(TabGroups[_tab]);
         for (var g = 0; g < _cards.Count; g++)
-            if (!IsFixedGroup(g)) _cards[g].IsVisible = visible.Contains(g) && CardAllowed(g);
-        ElevationWarning.IsVisible = _tab == 0 && _elevationWarningWanted;
-        QsScroll.Offset = new Avalonia.Vector(0, 0);
+            if (!IsFixedGroup(g)) _cards[g].IsVisible = InView(g) && CardAllowed(g);
+        ElevationWarning.IsVisible = InView(4) && _elevationWarningWanted;
         _subOpen = false;
         _subIndex = 0;
+        if (IsListStyle)
+        {
+            // Lista/Resumo: LB/RB pulam de seção (seção sem cartão visível é saltada); a rolagem acompanha o foco.
+            var step = index < previousTab ? -1 : 1;
+            for (var tries = 0; tries < TabGroups.Length && !TabGroups[_tab].Any(g => _cards[g].IsVisible); tries++)
+                _tab = ((_tab + step) % TabGroups.Length + TabGroups.Length) % TabGroups.Length;
+            if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
+                _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
+            if (!focusContent) QsScroll.Offset = new Avalonia.Vector(0, 0);
+            RefreshFocusVisual();
+            return;
+        }
+        QsScroll.Offset = new Avalonia.Vector(0, 0);
         if (focusContent || (!IsFixedGroup(_focusGroup) && _focusGroup != _cards.Count))
             _focusGroup = TabGroups[_tab].FirstOrDefault(g => _cards[g].IsVisible, 0);
         RefreshFocusVisual();
+    }
+
+    // ---- 0.31: estilo do QS (Configurações → Aparência) ----
+    private int _style;
+    private bool IsListStyle => _style is 1 or 2;
+
+    /// <summary>O cartão aparece no estilo atual? (Abas: só os da aba; Lista/Resumo: todos.)</summary>
+    private bool InView(int group) => IsListStyle || TabGroups[_tab].Contains(group);
+
+    /// <summary>0 Abas, 1 Lista, 2 Resumo. Chamado a cada abertura com o valor das Configurações.</summary>
+    public void SetStyle(int style)
+    {
+        style = Math.Clamp(style, 0, 2);
+        if (style == _style) return;
+        _style = style;
+        TabBarHost.IsVisible = !IsListStyle;
+        SecPerf.IsVisible = SecGfx.IsVisible = SecScreen.IsVisible = IsListStyle;
+        SummaryStrip.IsVisible = _style == 2;
+        RefreshSummary();
+        SelectTab(0, focusContent: false);
+    }
+
+    /// <summary>Resumo: FPS, watts, temperatura e bateria (atualiza junto com o FPS do cabeçalho).</summary>
+    public void RefreshSummary()
+    {
+        if (_style != 2) return;
+        TxtSumFps.Text = string.IsNullOrEmpty(TxtHeaderFps.Text) ? "—" : TxtHeaderFps.Text;
+        TxtSumWatts.Text = string.IsNullOrWhiteSpace(TxtTdp.Text) ? "—" : TxtTdp.Text;
+        var temp = HandheldLauncher.App.Platform.GameSessionInfo.CpuTemperatureC;
+        TxtSumTemp.Text = temp > 0 ? $"{Math.Round(temp):0} °C" : "—";
+        TxtSumBattery.Text = string.IsNullOrWhiteSpace(TxtBattery.Text) ? "—" : TxtBattery.Text;
     }
 
     /// <summary>Cartões que o código antigo esconde (ex.: Lossless fora do Windows, receita sem jogo) continuam escondidos.</summary>
@@ -406,7 +461,8 @@ public partial class QsPanel : UserControl
     private List<int> NavOrder()
     {
         var order = new List<int> { 0, VolumeGroup, CaptureGroup };
-        order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
+        if (IsListStyle) order.AddRange(TabGroups.SelectMany(t => t).Where(g => _cards[g].IsVisible));
+        else order.AddRange(TabGroups[_tab].Where(g => _cards[g].IsVisible));
         order.Add(_cards.Count);
         return order;
     }
@@ -827,6 +883,7 @@ public partial class QsPanel : UserControl
         BtnLosslessToggle.Classes.Set("active", _losslessOn);
         BtnFgAmd.IsEnabled = afmfAvailable;
         foreach (var b in _amdButtons) b.IsEnabled = amdAvailable;
+        BtnGfxAllOff.IsEnabled = true;   // 0.31: desliga também a geração de quadros (Lossless)
         BtnAntiLag.Classes.Set("active", state.AntiLag);
         BtnSharpen.Classes.Set("active", state.Sharpening);
         BtnRsr.Classes.Set("active", state.Rsr);
@@ -1170,6 +1227,75 @@ public partial class QsPanel : UserControl
         foreach (var b in _resolutionButtons) b.Classes.Set("active", Equals(b.Tag, currentWxh));
     }
 
+    // ---- 0.31: dica do jogo ----
+    private readonly List<Button> _insightNav = new();
+    private int? _insightTarget;
+    private string? _insightAction;
+    public event EventHandler<string>? InsightActionRequested;
+
+    /// <summary>Dica do jogo aberto (null = sem dica ainda). Aplicar usa a meta e a primeira sugestão de gráficos.</summary>
+    public void SetInsight(string? text, int? targetFps, string? action = null)
+    {
+        _insightTarget = targetFps;
+        _insightAction = action;
+        var show = !string.IsNullOrWhiteSpace(text) && _runningGameId is not null;
+        TxtInsight.Text = text ?? "";
+        BtnInsightApply.IsVisible = targetFps is > 0 || action is not null;
+        if (show) _hiddenByFeature.Remove(14); else _hiddenByFeature.Add(14);
+        InsightCard.IsVisible = show && InView(14);
+    }
+
+    private void OnInsightApplyClick(object? sender, RoutedEventArgs e) => ApplyInsight();
+
+    /// <summary>Aplica a dica: modo inteligente com a meta da dica e o FPS travado nela (e a receita acompanha).</summary>
+    private void ApplyInsight()
+    {
+        if (_runningGameId is null) return;
+        HandheldLauncher.App.Diagnostics.DebugLog.Write($"[QS] Dica do jogo aplicada em '{_runningGameTitle}': meta {(_insightTarget?.ToString() ?? "-")}, gráficos {(_insightAction ?? "-")}.");
+        if (_insightTarget is { } fps)
+        {
+            SetSmartTdpTargetFps(fps);
+            if (!_smartOn) SetSmartTdp(true);
+            SetFpsLimit(fps);
+        }
+        if (_insightAction is { } action) InsightActionRequested?.Invoke(this, action);
+        TxtInsight.Text += " — aplicada.";
+    }
+
+    // ---- 0.31: taxa de atualização (Hz) ----
+    private readonly List<Button> _refreshButtons = new();
+    public event EventHandler<int>? RefreshRateRequested;
+
+    /// <summary>Hz aceitos na resolução atual da tela em uso (do menor ao maior) e o atual.</summary>
+    public void SetRefreshRates(IReadOnlyList<int> rates, int current)
+    {
+        var tags = rates.Select(r => r.ToString()).ToList();
+        if (!tags.SequenceEqual(_refreshButtons.Select(b => b.Tag?.ToString() ?? "")))
+        {
+            RefreshHost.Children.Clear();
+            _refreshButtons.Clear();
+            foreach (var hz in rates)
+            {
+                var button = MakeChip(null, $"{hz} Hz");
+                button.Tag = hz.ToString();
+                button.Click += (_, _) => ActivateRefresh(button);
+                _refreshButtons.Add(button);
+                RefreshHost.Children.Add(button);
+            }
+        }
+        foreach (var b in _refreshButtons) b.Classes.Set("active", Equals(b.Tag, current.ToString()));
+        RefreshCard.IsVisible = InView(13) && rates.Count > 1;
+        if (rates.Count > 1) _hiddenByFeature.Remove(13); else _hiddenByFeature.Add(13);
+    }
+
+    private void ActivateRefresh(Button button)
+    {
+        if (!int.TryParse(button.Tag?.ToString(), out var hz)) return;
+        foreach (var other in _refreshButtons) other.Classes.Remove("active");
+        button.Classes.Add("active");
+        RefreshRateRequested?.Invoke(this, hz);
+    }
+
     private void ActivateResolution(Button button)
     {
         foreach (var other in _resolutionButtons) other.Classes.Remove("active");
@@ -1387,6 +1513,8 @@ public partial class QsPanel : UserControl
         9 => _powerPlanButtons,
         10 => _recipeButtons,
         12 => _fpsLimitNav,
+        13 => _refreshButtons,
+        14 => _insightNav,
         _ => null, // 0 = Brilho (slider), 11 = Fechar
     };
 
@@ -1438,10 +1566,18 @@ public partial class QsPanel : UserControl
                     PowerPlanRequested?.Invoke(this, _powerPlanButtons[index].Tag?.ToString() ?? string.Empty);
                 break;
             case 10:
-                RequestSaveRecipe();
+                if (index >= 0 && index < _recipeButtons.Count && Equals(_recipeButtons[index].Tag, "default"))
+                    SaveDefaultRecipeRequested?.Invoke(this, EventArgs.Empty);
+                else RequestSaveRecipe();
                 break;
             case 12:
                 ToggleFpsLimitCard();
+                break;
+            case 14:
+                ApplyInsight();
+                break;
+            case 13:
+                if (index >= 0 && index < _refreshButtons.Count) ActivateRefresh(_refreshButtons[index]);
                 break;
         }
     }

@@ -131,8 +131,41 @@
       <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
     </Style>
     <Style Selector="Button.qsTab TextBlock">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.qsTab Path">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+    </Style>
+    <Style Selector="TextBlock.qsSection">
+      <Setter Property="FontSize" Value="{DynamicResource TextBody}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="Margin" Value="8,6,0,-2" />
+    </Style>
+    <Style Selector="TextBlock.qsSumValue">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.qsSumLabel">
+      <Setter Property="FontSize" Value="{DynamicResource TextCaption}" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.qsShoulder">
+      <Setter Property="Background" Value="{StaticResource ButtonBackgroundBrush}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.qsShoulder TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
     </Style>
     <Style Selector="Path.qsIcon">
       <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}" />
@@ -183,6 +216,15 @@
 
       <!-- brilho e volume: sempre à mão, acima das abas -->
       <StackPanel Grid.Row="1" Spacing="8" Margin="12,0,12,10">
+          <!-- 0.31: estilo Resumo — números ao vivo -->
+          <Border x:Name="SummaryStrip" IsVisible="False" Classes="qsGroup qsCard" Padding="10,8">
+            <UniformGrid Rows="1">
+              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumFps" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="FPS" /></StackPanel>
+              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumWatts" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="TDP" /></StackPanel>
+              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumTemp" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="Processador" /></StackPanel>
+              <StackPanel HorizontalAlignment="Center"><TextBlock x:Name="TxtSumBattery" Classes="qsSumValue" Text="—" /><TextBlock Classes="qsSumLabel" Text="Bateria" /></StackPanel>
+            </UniformGrid>
+          </Border>
           <Border x:Name="BrightnessCard" Classes="qsGroup qsCard" Padding="14,8">
             <StackPanel Spacing="0">
               <Grid ColumnDefinitions="Auto,*,Auto">
@@ -216,9 +258,13 @@
           </Border>
       </StackPanel>
 
-      <!-- abas (LB / RB) -->
-      <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="14" Padding="4" Margin="12,0,12,10">
-        <UniformGrid Rows="1">
+      <!-- abas (LB / RB): moldura própria + LB/RB nas pontas, como nos consoles -->
+      <Border Grid.Row="2" x:Name="TabBarHost" Background="{StaticResource SurfaceBrush}" CornerRadius="14" Padding="4" Margin="12,0,12,10"
+              BorderBrush="{StaticResource AccentTranslucentBrush}" BorderThickness="1">
+       <Grid ColumnDefinitions="Auto,*,Auto">
+        <Border Grid.Column="0" Classes="qsShoulder" Margin="4,0,6,0"><TextBlock Text="LB" /></Border>
+        <Border Grid.Column="2" Classes="qsShoulder" Margin="6,0,4,0"><TextBlock Text="RB" /></Border>
+        <UniformGrid Grid.Column="1" Rows="1">
           <Button x:Name="TabPerf" Classes="qsTab active" Tag="0" Click="OnTabClick">
             <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M13 2 L4 14 H11 L10 22 L19 10 H12 Z" /><TextBlock Text="Desempenho" /></StackPanel>
           </Button>
@@ -229,6 +275,7 @@
             <StackPanel Spacing="4"><Path Classes="qsIcon" Data="M4 4 H20 A2 2 0 0 1 22 6 V15 A2 2 0 0 1 20 17 H4 A2 2 0 0 1 2 15 V6 A2 2 0 0 1 4 4 Z M8 21 H16 M12 17 V21" /><TextBlock Text="Tela" /></StackPanel>
           </Button>
         </UniformGrid>
+       </Grid>
       </Border>
 
       <ScrollViewer Grid.Row="3" x:Name="QsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -243,6 +290,19 @@
           </Border>
 
           <!-- Desempenho (ordem do Marcelo, 12/12): TDP, travar FPS, refrigeração, plano de energia, salvar -->
+          <!-- 0.31: dica do jogo (diário cruzado) com Aplicar -->
+          <TextBlock x:Name="SecPerf" Classes="qsSection" Text="Desempenho" IsVisible="False" />
+          <Border x:Name="InsightCard" Classes="qsGroup qsCard" IsVisible="False" Padding="16,12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,10,0">
+                <TextBlock Text="Dica do jogo" Classes="qsGroupTitle" Margin="0" />
+                <TextBlock x:Name="TxtInsight" Text="" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+              </StackPanel>
+              <Button Grid.Column="1" x:Name="BtnInsightApply" Content="Aplicar" Classes="pill" VerticalAlignment="Center"
+                      MinWidth="88" Click="OnInsightApplyClick" />
+            </Grid>
+          </Border>
           <Border x:Name="TdpCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
@@ -324,6 +384,7 @@
 
 
           <!-- Gráficos -->
+          <TextBlock x:Name="SecGfx" Classes="qsSection" Text="Gráficos" IsVisible="False" />
           <Border x:Name="LosslessCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Geração de quadros" Classes="qsGroupTitle" />
@@ -354,6 +415,8 @@
                 <Button x:Name="BtnSharpen" Content="Nitidez" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="sharpen" />
                 <Button x:Name="BtnChill" Content="Chill" Classes="pill" Margin="3" Click="OnAmdFeatureClick" Tag="chill" />
               </UniformGrid>
+              <Button x:Name="BtnGfxAllOff" Content="Desligar tudo" Classes="pill" Margin="3,8,3,0" HorizontalAlignment="Stretch"
+                      Click="OnAmdFeatureClick" Tag="all-off" />
               <TextBlock x:Name="TxtGraphicsStatus" Text="" FontSize="{DynamicResource TextMicro}" Margin="0,6,0,0"
                          Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                          HorizontalAlignment="Center" TextAlignment="Center" />
@@ -361,10 +424,18 @@
           </Border>
 
           <!-- Tela -->
+          <TextBlock x:Name="SecScreen" Classes="qsSection" Text="Tela" IsVisible="False" />
           <Border x:Name="ResolutionCard" Classes="qsGroup qsCard">
             <StackPanel Spacing="0">
               <TextBlock Text="Resolução" Classes="qsGroupTitle" />
-              <UniformGrid x:Name="ResolutionHost" Rows="1" />
+              <UniformGrid x:Name="ResolutionHost" Columns="3" />
+            </StackPanel>
+          </Border>
+          <!-- 0.31: taxa de atualização (Hz) da resolução atual, lida da tela em uso. -->
+          <Border x:Name="RefreshCard" Classes="qsGroup qsCard">
+            <StackPanel Spacing="0">
+              <TextBlock Text="Taxa de atualização" Classes="qsGroupTitle" />
+              <UniformGrid x:Name="RefreshHost" Columns="4" />
             </StackPanel>
           </Border>
 

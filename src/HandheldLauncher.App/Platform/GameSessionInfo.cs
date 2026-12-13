@@ -69,6 +69,15 @@ internal static class GameSessionInfo
         set => _smartTdpWatts = value;
     }
 
+    /// <summary>0.31: estado dos gráficos (atualizado pelo QS) para o diário.</summary>
+    public sealed record GraphicsSnapshot(string FrameGen, bool Rsr, bool Sharpening, string? Resolution, string? NativeResolution);
+    private static volatile GraphicsSnapshot? _graphics;
+    public static GraphicsSnapshot? Graphics { get => _graphics; set => _graphics = value; }
+
+    private static double _cpuTemp;
+    /// <summary>0.31: última temperatura da CPU lida (°C; 0 = sem leitura).</summary>
+    public static double CpuTemperatureC { get => Volatile.Read(ref _cpuTemp); set => Volatile.Write(ref _cpuTemp, value); }
+
     private static volatile string? _runningGameId;
 
     /// <summary>0.30: id do jogo aberto (biblioteca); null sem jogo.</summary>

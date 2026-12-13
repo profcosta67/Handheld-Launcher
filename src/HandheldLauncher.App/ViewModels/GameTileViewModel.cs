@@ -101,7 +101,10 @@ public sealed class GameTileViewModel : ViewModelBase
     public string EnergyLastLabel => HandheldLauncher.App.Platform.GameEnergyCache.Get(Game.Id)?.LastSessionText ?? "";
     public bool HasEnergyLast => EnergyLastLabel.Length > 0;
     public string EnergyGuideLabel => HandheldLauncher.App.Platform.GameEnergyCache.Get(Game.Id)?.GuideText ?? "";
-    public bool HasEnergyGuide => EnergyGuideLabel.Length > 0;
+    public bool HasEnergyGuide => EnergyGuideLabel.Length > 0 && !HasInsight;
+    /// <summary>0.31: dica do jogo (o diário cruzado). Quando existe, toma o lugar da recomendação energética.</summary>
+    public string InsightLabel => HandheldLauncher.App.Platform.GameEnergyCache.Get(Game.Id)?.Insight?.Text ?? "";
+    public bool HasInsight => InsightLabel.Length > 0;
 
     public void RefreshEnergy()
     {
@@ -109,6 +112,8 @@ public sealed class GameTileViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasEnergyLast));
         OnPropertyChanged(nameof(EnergyGuideLabel));
         OnPropertyChanged(nameof(HasEnergyGuide));
+        OnPropertyChanged(nameof(InsightLabel));
+        OnPropertyChanged(nameof(HasInsight));
     }
 
     public bool HasLastPlayed => Game.LastPlayedUtc.HasValue;
@@ -181,6 +186,14 @@ public sealed class GameTileViewModel : ViewModelBase
         if (MainViewModel.IsCloudEntry(Game))
         {
             Description = "☁ Joga na nuvem pelo Xbox Cloud Gaming (precisa de Game Pass Ultimate). A abre no Edge em tela cheia; o login na conta Microsoft é pedido só na primeira vez.";
+            _isLoadingDescription = false;
+            return;
+        }
+
+        // 0.31: programas fixos não são jogos — a busca por nome trazia um jogo chamado "Claude".
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(Game))
+        {
+            Description = Game.IsOwnedNotInstalled ? "Não instalado — abrir leva à página oficial de download." : "Programa fixo do launcher.";
             _isLoadingDescription = false;
             return;
         }

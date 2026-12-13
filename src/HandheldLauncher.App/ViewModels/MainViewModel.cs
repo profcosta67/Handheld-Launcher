@@ -243,6 +243,7 @@ public sealed partial class MainViewModel : ViewModelBase
                     OnPropertyChanged(nameof(PeakCpuTemperatureText));
                 }
                 HealthAlerts.OnTemperatureSample(temp.Value);
+                HandheldLauncher.App.Platform.GameSessionInfo.CpuTemperatureC = temp.Value;   // 0.31: diário
             }
 
             // v0.20 — Watts CPU/GPU via HWiNFO Shared Memory. ExtractMetrics
@@ -839,9 +840,37 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
                 // 24/11: ports (jogos de console refeitos para PC, pasta Ports)
                 SubFilters.Add(new SubFilterViewModel("Ports", "#FFB74D", "#2A1600", g => g.Id.StartsWith(HandheldLauncher.Core.Services.PortsLibraryScanner.IdPrefix, StringComparison.Ordinal)));
                 break;
+
+            case LibraryFilter.NotInstalled:
+                // 0.31: filtro pela letra inicial — só as letras que existem na lista ("#" = número/símbolo).
+                foreach (var letter in OwnedNotInstalledGames.Select(o => InitialOf(o.Title)).Distinct().OrderBy(l => l == "#" ? "" : l, StringComparer.Ordinal))
+                {
+                    var l = letter;
+                    SubFilters.Add(new SubFilterViewModel(l, "#7C5CFC", "#FFFFFF", g => InitialOf(g.Title) == l));
+                }
+                break;
         }
         OnPropertyChanged(nameof(HasSubFilters));
         UpdateSubFilterCursorFlags();
+    }
+
+    /// <summary>Título para ordenar: sem "The " / "A " no começo e sem acento de símbolo.</summary>
+    private static string SortTitle(string? title)
+    {
+        var t = (title ?? "").Trim();
+        foreach (var prefix in new[] { "The ", "A " })
+            if (t.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && t.Length > prefix.Length) return t[prefix.Length..];
+        return t;
+    }
+
+    /// <summary>Letra inicial para o filtro (A–Z; acentos viram a letra base; o resto vira "#").</summary>
+    private static string InitialOf(string? title)
+    {
+        var t = SortTitle(title);
+        if (t.Length == 0) return "#";
+        var c = t.Normalize(System.Text.NormalizationForm.FormD)[0];
+        c = char.ToUpperInvariant(c);
+        return c is >= 'A' and <= 'Z' ? c.ToString() : "#";
     }
 
     private bool MatchesSubFilters(GameEntry game)
@@ -874,6 +903,8 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     public event EventHandler? QuitRequested;
     public event EventHandler<GameEntry>? GameDetailsRequested;
     public event EventHandler<GameEntry>? EditGameRequested;
+    /// <summary>0.31: atalho fixo aberto — a janela vai para a barra de tarefas.</summary>
+    public event EventHandler<GameEntry>? PinnedProgramOpened;
     public event EventHandler? LayoutPickerRequested;
     public event EventHandler? TurnOffScreenRequested;
     public event EventHandler? RestartDeviceRequested;
@@ -1034,6 +1065,22 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     {
         if (SelectedTile is null) return;
         var game = SelectedTile.Game;
+        // 0.31: atalhos fixos (Steam, Chrome, Explorador…) só abrem — sem sessão de jogo nem vigia
+        // (vários passam a janela para um processo que já estava aberto e saem na hora).
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game))
+        {
+            try
+            {
+                _launcher.Launch(game);
+                if (game.IsOwnedNotInstalled) { DebugLog.Write($"[PROGRAMA] '{game.Title}' não instalado — abrindo a página oficial de download."); PinnedProgramOpened?.Invoke(this, game); return; }
+                _library.MarkLaunched(game.Id);
+                DebugLog.Write($"[PROGRAMA] '{game.Title}' aberto (atalho fixo).");
+                PinnedProgramOpened?.Invoke(this, game);
+            }
+            catch (Exception ex) { DebugLog.Write($"[PROGRAMA] Falha ao abrir '{game.Title}': {ex.Message}"); }
+            return;
+        }
+
         if (game.IsOwnedNotInstalled) { if (game.SteamAppId is { } ownedAppId) _launcher.OpenSteamInstaller(ownedAppId); return; }
         if (IsCloudEntry(game)) { OpenCloudEntry(game); return; }
 
@@ -1242,14 +1289,17 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
 
        private void RebuildGamesFromLibrary()
     {
+        try { HandheldLauncher.App.Platform.GameEnergyCache.SetGameFolders(_library.Games); } catch (Exception ex) { DebugLog.Swallowed(ex); }   // 0.31: dicas de geração de quadros
         var previouslySelectedId = SelectedTile?.Game.Id;
         Games.Clear();
 
         if (_activeFilter == LibraryFilter.NotInstalled)
         {
-            foreach (var owned in OwnedNotInstalledGames)
+            // 0.31: em ordem alfabética, com filtro pela letra inicial (chips no topo).
+            foreach (var owned in OwnedNotInstalledGames.OrderBy(o => SortTitle(o.Title), StringComparer.CurrentCultureIgnoreCase))
             {
                 var entry = _library.BuildEntryForOwnedGame(owned);
+                if (!MatchesSubFilters(entry)) continue;
                 Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames)); // 🟢 Adicionado _steamOwnedGames
             }
         }
@@ -1267,7 +1317,7 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
             }
         }
 
-        ReorderLastPlayedFirst();
+        if (_activeFilter != LibraryFilter.NotInstalled) ReorderLastPlayedFirst();
         UpdateNotInstalledTabMessage();
         var restoredIndex = previouslySelectedId is null
             ? 0

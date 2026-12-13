@@ -102,6 +102,13 @@ public class AppSettings
     // abertura/fecho do overlay. Desligado, o estado apenas fica no log e na
     // Saúde do aparelho.
     public bool HidHideElevateOnDemand { get; set; } = false;
+
+    /// <summary>
+    /// 0.31 (ajudante privilegiado, docs/admin-helper.md etapa 2): com o launcher ainda como
+    /// administrador, TDP, ventoinha e temperatura passam pelo processo ajudante (com o caminho
+    /// antigo de reserva). Ligado nas betas para validar no aparelho; settings.json desliga.
+    /// </summary>
+    public bool UsePrivilegedHelper { get; set; } = true;
    public bool GameModeEnabled { get; set; } = true;
     public string RawgApiKey { get; set; } = string.Empty;
     public int Theme { get; set; } = 0;
@@ -128,6 +135,11 @@ public class AppSettings
 
     /// <summary>0.30: tira o Lossless Scaling da inicialização do Windows (o launcher o abre só quando escolhido).</summary>
     public bool BlockLosslessAutostart { get; set; } = true;
+    /// <summary>0.31: estilo do Quick Settings — 0 Abas (padrão), 1 Lista (tudo numa coluna), 2 Resumo (números ao vivo + seções).</summary>
+    public int QsStyle { get; set; } = 0;
+
+    /// <summary>0.31: o assistente de primeira execução já foi concluído (ou pulado).</summary>
+    public bool FirstRunDone { get; set; }
     public bool SoundEffects { get; set; } = true;
     public int SoundTheme { get; set; } = 0;
     public int SoundVolume { get; set; } = 50;

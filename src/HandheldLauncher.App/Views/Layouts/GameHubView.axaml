@@ -124,6 +124,12 @@
                     
                 </StackPanel>
 
+                <!-- 0.31: dica do jogo (diário cruzado: TDP, FPS, estabilidade) -->
+                <TextBlock IsVisible="{Binding SelectedTile.HasInsight}"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="{DynamicResource TextCaption}"
+                           TextTrimming="CharacterEllipsis" MaxLines="1"><Run Text="Dica do jogo: " /><Run Text="{Binding SelectedTile.InsightLabel}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" /></TextBlock>
+
                 <!-- v0.31: recomendação energética (menor TDP medido para 30/60/120 FPS) -->
                 <TextBlock IsVisible="{Binding SelectedTile.HasEnergyGuide}"
                            Foreground="{DynamicResource TextSecondaryBrush}"

@@ -111,10 +111,26 @@ internal sealed class SessionDiaryRecorder : IDisposable
         catch (Exception ex) { DebugLog.Swallowed(ex); }
 
         _session.Add(seconds, battery.OnAc, battery.Watts, battery.Percent, fps, tdp, smart, target);
+        var g = GameSessionInfo.Graphics;
+        // 0.31: com a geração do próprio jogo ligada (ex.: FSR do ARC Raiders), o FPS medido já é o da tela
+        var inGameFg = pid > 0 && InGameFrameGen.Probe(null, pid) == true;
+        var fg = inGameFg && (g is null || g.FrameGen == "off") ? "game" : g?.FrameGen;
+        if (fg != _lastFgLogged)
+        {
+            // 0.31: diagnóstico (13/12 a partida do ARC com o FSR ligado saiu "off" no diário)
+            _lastFgLogged = fg;
+            DebugLog.Write($"[DIARIO] Geração de quadros nesta partida agora: {fg ?? "(sem dado)"} (pid={pid}, do jogo={(inGameFg ? "sim" : "não")}, painel={g?.FrameGen ?? "-"}).");
+        }
+        if (g is not null) _session.NoteGraphics(seconds, fg, g.Rsr, g.Sharpening, g.Resolution, g.NativeResolution);
+        else if (fg is not null) _session.NoteGraphics(seconds, fg, false, false, null, null);
+        _session.NoteTemperature(seconds, GameSessionInfo.CpuTemperatureC);
     }
+
+    private string? _lastFgLogged;
 
     private void Finish()
     {
+        _lastFgLogged = null;
         var session = _session;
         _session = null;
         _gameId = null;

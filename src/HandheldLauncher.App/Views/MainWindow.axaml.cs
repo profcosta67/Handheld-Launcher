@@ -602,6 +602,7 @@ public partial class MainWindow : Window
 
         vm.AddGameRequested += (_, _) => _ = OpenAddGameDialogAsync(vm);
         vm.EditGameRequested += (_, game) => _ = OpenEditGameDialogAsync(vm, game);
+        vm.PinnedProgramOpened += (_, _) => Dispatcher.UIThread.Post(MinimizeToTaskbar);
         vm.RecipeNotesRequested += (_, game) => _ = OpenRecipeNotesDialogAsync(vm, game);
         vm.UpdateWindowRequested += (_, _) => Dispatcher.UIThread.Post(() => _ = OpenUpdateDialogAsync(vm));
         vm.LayoutPickerRequested += (_, _) => _ = OpenLayoutPickerAsync();
@@ -761,6 +762,7 @@ public partial class MainWindow : Window
                 {
                     try { _healthPopup?.Close(); } catch (Exception swallowedEx) { DebugLog.Swallowed(swallowedEx); }
                     DebugLog.Write($"[JOGO] '{vm.LaunchingGameTitle}' abriu — minimizando launcher + popup.");
+                    if (OperatingSystem.IsWindows()) HandheldLauncher.App.Platform.AdrenalinHost.StartWindowGuard(TimeSpan.FromSeconds(60), "jogo abriu");
                     if (IsVisible) MinimizeToTray();
                     ShowLaunchPopup(vm.LaunchingGameTitle, vm.LaunchingGameIconPath);
                 }
@@ -807,7 +809,8 @@ public partial class MainWindow : Window
         try
         {
             var settings = AppSettingsStore.Load();
-            if (vm.UpdatesInstalled && !settings.ModeChosen && !settings.KioskMode) Dispatcher.UIThread.Post(() => _ = OpenSettingsDialogAsync(vm), DispatcherPriority.Background);
+            if (!settings.FirstRunDone) Dispatcher.UIThread.Post(() => _ = OpenFirstRunDialogAsync(vm), DispatcherPriority.Background);
+            else if (vm.UpdatesInstalled && !settings.ModeChosen && !settings.KioskMode) Dispatcher.UIThread.Post(() => _ = OpenSettingsDialogAsync(vm), DispatcherPriority.Background);
         }
         catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
     }

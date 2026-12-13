@@ -9,7 +9,7 @@ using HandheldLauncher.Core.Services.SessionDiary;
 namespace HandheldLauncher.App.Platform;
 
 /// <summary>O que a barra do jogo selecionado mostra sobre energia (v0.31).</summary>
-public sealed record GameEnergyInfo(string? GuideText, string? LastSessionText, EnergyGuide? Guide);
+public sealed record GameEnergyInfo(string? GuideText, string? LastSessionText, EnergyGuide? Guide, GameInsight? Insight = null);
 
 /// <summary>
 /// Resumo do diário por jogo, guardado em memória para a tela não ler o disco a cada troca
@@ -24,6 +24,85 @@ public static class GameEnergyCache
 
     /// <summary>Disparado (fora da thread da tela) quando o resumo foi carregado ou refeito.</summary>
     public static event Action? Changed;
+
+    // ---- 0.31: geração de quadros disponível (aparelho, Lossless, próprio jogo) ----
+    private static Dictionary<string, string> _gameFolders = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> InGameFgByFolder = new(StringComparer.OrdinalIgnoreCase);
+    private static string? _nativeVendor;
+    private static bool _nativeVendorKnown;
+
+    /// <summary>Pastas dos jogos (para achar a geração de quadros do próprio jogo). Recalcula as dicas se mudou.</summary>
+    public static void SetGameFolders(IEnumerable<HandheldLauncher.Core.Models.GameEntry> games)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var g in games)
+        {
+            if (g.IsApplication) continue;
+            var dir = !string.IsNullOrWhiteSpace(g.InstallDirectory) ? g.InstallDirectory
+                : !string.IsNullOrWhiteSpace(g.ExecutablePath) ? System.IO.Path.GetDirectoryName(g.ExecutablePath) : null;
+            if (!string.IsNullOrWhiteSpace(dir)) map[g.Id] = dir!;
+        }
+        bool changed;
+        lock (Gate)
+        {
+            changed = map.Count != _gameFolders.Count || map.Any(kv => !_gameFolders.TryGetValue(kv.Key, out var v) || v != kv.Value);
+            if (changed) _gameFolders = map;
+        }
+        if (changed) Reload();
+    }
+
+    private static FrameGenOptions OptionsFor(string gameId)
+    {
+        string? folder;
+        lock (Gate) _gameFolders.TryGetValue(gameId, out folder);
+        var inGame = folder is null ? null : InGameFgByFolder.GetOrAdd(folder, ScanFolder);
+        bool lossless;
+        try { lossless = OperatingSystem.IsWindows() && !string.IsNullOrEmpty(LosslessScalingService.GetExecutablePath()); }
+        catch { lossless = false; }
+        return new FrameGenOptions(NativeVendor(), lossless, inGame);
+    }
+
+    /// <summary>Procura as DLLs de geração de quadros na pasta do jogo (até 4 níveis; uma vez por pasta).</summary>
+    private static string? ScanFolder(string folder)
+    {
+        try
+        {
+            if (!System.IO.Directory.Exists(folder)) return null;
+            var opts = new System.IO.EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 4, IgnoreInaccessible = true };
+            var found = FrameGenOptions.InGameFromFileNames(System.IO.Directory.EnumerateFiles(folder, "*.dll", opts).Take(20000));
+            if (found is not null) DebugLog.Write($"[DICA] Geração de quadros do próprio jogo em '{folder}': {found}.");
+            return found;
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); return null; }
+    }
+
+    /// <summary>Fabricante da placa: AMD pelo ADLX; senão o nome do adaptador de vídeo.</summary>
+    private static string? NativeVendor()
+    {
+        if (_nativeVendorKnown) return _nativeVendor;
+        string? vendor = null;
+        try
+        {
+#if WINDOWS
+            if (AmdGraphics.Available) vendor = "amd";
+            else
+            {
+                using var searcher = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_VideoController");
+                foreach (var o in searcher.Get())
+                {
+                    var name = (o["Name"] as string ?? "").ToLowerInvariant();
+                    if (name.Contains("nvidia") || name.Contains("geforce")) { vendor = "nvidia"; break; }
+                    if (name.Contains("radeon") || name.Contains("amd")) vendor ??= "amd";
+                    else if (name.Contains("intel") || name.Contains("arc")) vendor ??= "intel";
+                }
+            }
+#endif
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+        _nativeVendor = vendor;
+        _nativeVendorKnown = true;
+        return vendor;
+    }
 
     /// <summary>null = sem dados deste jogo, ou o resumo ainda está carregando.</summary>
     public static GameEnergyInfo? Get(string gameId)
@@ -97,7 +176,9 @@ public static class GameEnergyCache
             if (guide is null && lastText is null) continue;
             var guideText = guide is { HasAnyMeasurement: true } ? guide.ShortText() : null;
             if (guideText is null && lastText is null) continue;
-            result[group.Key] = new GameEnergyInfo(guideText, lastText, guide);
+            GameInsight? insight = null;
+            try { insight = GameInsight.Build(list, maxWatts, OptionsFor(group.Key)); } catch (Exception ex) { DebugLog.Swallowed(ex); }
+            result[group.Key] = new GameEnergyInfo(guideText, lastText, guide, insight);
         }
         return result;
     }

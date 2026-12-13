@@ -44,6 +44,9 @@ public static class AppSettingsStore
             var json = File.ReadAllText(path);
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
 
+            // 0.31: quem já usava o launcher antes do assistente de primeira execução não o vê.
+            if (!json.Contains("\"FirstRunDone\"", StringComparison.Ordinal)) settings.FirstRunDone = true;
+
             // v0.14: RawgApiKey também entra na proteção DPAPI, igual
             // SteamGridDbApiKey e SteamWebApiKey.
             var hadPlainSecret = IsPlain(settings.SteamGridDbApiKey)
