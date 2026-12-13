@@ -116,6 +116,7 @@ public sealed class LibraryService : ILibraryService
                 }
 
                 ApplyOverride(game, _cachedOverrides);
+                if (PinnedProgramsScanner.IsPinned(game)) game.IsApplication = true;   // fixo: sempre em Programas
                 merged.Add(game);
             }
         }

@@ -39,6 +39,14 @@ public sealed partial class MainViewModel
         if (game.IsOwnedNotInstalled) { Add("📥 Instalar", () => OpenGameFromMenu(game)); return; }
         if (IsCloudEntry(game)) { Add("☁ Jogar na nuvem", () => { CloseContextMenu(); OpenCloudEntry(game); }); return; }
 
+        // 0.31: atalho fixo — só abrir, favoritar e personalizar a arte
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game))
+        {
+            Add("▶ Abrir", () => OpenGameFromMenu(game));
+            Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));
+            Add("🎨 Personalizar", () => OpenPersonalizeMenu(game));
+            return;
+        }
         Add("▶ Abrir jogo", () => OpenGameFromMenu(game));
         if (HasGameDetails(game)) Add("ℹ Detalhes do jogo", () => OpenGameDetails(game));
         Add(game.IsFavorite ? "💔 Desfavoritar" : "⭐ Favoritar", () => ToggleFavorite(game));

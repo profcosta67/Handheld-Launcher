@@ -903,6 +903,8 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
     public event EventHandler? QuitRequested;
     public event EventHandler<GameEntry>? GameDetailsRequested;
     public event EventHandler<GameEntry>? EditGameRequested;
+    /// <summary>0.31: atalho fixo aberto — a janela vai para a barra de tarefas.</summary>
+    public event EventHandler<GameEntry>? PinnedProgramOpened;
     public event EventHandler? LayoutPickerRequested;
     public event EventHandler? TurnOffScreenRequested;
     public event EventHandler? RestartDeviceRequested;
@@ -1065,6 +1067,21 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
         var game = SelectedTile.Game;
         if (game.IsOwnedNotInstalled) { if (game.SteamAppId is { } ownedAppId) _launcher.OpenSteamInstaller(ownedAppId); return; }
         if (IsCloudEntry(game)) { OpenCloudEntry(game); return; }
+
+        // 0.31: atalhos fixos (Steam, Chrome, Explorador…) só abrem — sem sessão de jogo nem vigia
+        // (vários passam a janela para um processo que já estava aberto e saem na hora).
+        if (HandheldLauncher.Core.Services.PinnedProgramsScanner.IsPinned(game))
+        {
+            try
+            {
+                _launcher.Launch(game);
+                _library.MarkLaunched(game.Id);
+                DebugLog.Write($"[PROGRAMA] '{game.Title}' aberto (atalho fixo).");
+                PinnedProgramOpened?.Invoke(this, game);
+            }
+            catch (Exception ex) { DebugLog.Write($"[PROGRAMA] Falha ao abrir '{game.Title}': {ex.Message}"); }
+            return;
+        }
 
         // v0.25.5 (Camada 1): sem administrador o TDP/ventoinha não aplicam — avisa
         // antes de lançar e oferece reiniciar elevado (UAC uma vez).

@@ -92,14 +92,26 @@ public partial class OverlayWindow
             Usable(AmdGraphics.Feature.SuperResolution, rsr), Usable(AmdGraphics.Feature.Chill, chill));
     }
 
+    /// <summary>
+    /// 0.31 (log de 13/12: "Dica aplicada … lossless" sem nada depois): em vez de ignorar o pedido
+    /// calado quando outra mudança de gráficos está em andamento, espera ela terminar (até 5 s).
+    /// </summary>
+    private async Task<bool> WaitGraphicsIdleAsync(string what)
+    {
+        for (var i = 0; i < 25 && _gfxBusy; i++) await Task.Delay(200);
+        if (!_gfxBusy) return true;
+        DebugLog.Write($"[GRAFICOS] {what}: ignorado — outra mudança de gráficos ainda em andamento.");
+        return false;
+    }
+
     private async Task RequestFrameGenAsync(FrameGenSource source)
     {
-        if (_gfxBusy) return;
+        if (!await WaitGraphicsIdleAsync($"Geração de quadros → {source}")) return;
         _gfxBusy = true;
         try
         {
             await RefreshGraphicsAsync();   // decide sobre o estado real
-            if (_gfx.FrameGen == source) return;
+            if (_gfx.FrameGen == source) { DebugLog.Write($"[GRAFICOS] Geração de quadros → {source}: já estava."); return; }
             var decision = GraphicsPolicy.Request(_gfx, GraphicsFeature.FrameGen, source != FrameGenSource.Off, source);
             var notes = new List<string>(decision.Notes);
             if (decision.Allowed) notes.AddRange(await ApplyGraphicsAsync(_gfx, decision.State));
@@ -111,7 +123,6 @@ public partial class OverlayWindow
 
     private async Task RequestAmdFeatureAsync(string tag)
     {
-        if (_gfxBusy) return;
         var feature = tag switch
         {
             "antilag" => GraphicsFeature.AntiLag,
@@ -124,6 +135,7 @@ public partial class OverlayWindow
             _ => (GraphicsFeature?)null,
         };
         if (feature is null) return;
+        if (!await WaitGraphicsIdleAsync($"Recurso AMD '{tag}'")) return;
         _gfxBusy = true;
         try
         {
