@@ -393,6 +393,7 @@ public sealed class UpdateService
     {
         var manager = _pendingManager ?? _manager;
         if (manager is null || _pending is null) return;
+        UpdateSplash.Show();   // 0.32: algo na tela enquanto a pasta é trocada
         manager.WaitExitThenApplyUpdates(_pending, silent: true, restart: true);
         Environment.Exit(0);
     }

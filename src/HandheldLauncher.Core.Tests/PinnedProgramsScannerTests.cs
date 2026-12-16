@@ -57,7 +57,7 @@ public class PinnedProgramsScannerTests
         var art = @"C:\HL\Assets\Pinned";
         bool Exists(string p) => p.StartsWith(art) || p == @"C:\Windows\explorer.exe";
         var games = new PinnedProgramsScanner(Exists, p => p.Replace("%WinDir%", @"C:\Windows"), art,
-            family => family == "Claude_pzs8sxrjxfjjc" ? "Claude_pzs8sxrjxfjjc!Claude" : null).ScanInstalledGames();
+            aumid => aumid == "Claude_pzs8sxrjxfjjc!Claude" ? aumid : null).ScanInstalledGames();
 
         var claude = games.Single(g => g.Id == "pinned_claude");
         Assert.False(claude.IsOwnedNotInstalled);

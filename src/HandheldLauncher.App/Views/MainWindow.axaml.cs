@@ -270,7 +270,7 @@ public partial class MainWindow : Window
         {
             HandheldLauncher.App.Diagnostics.StartupTimeline.MarkOnce("janela aberta na tela");
             Avalonia.Threading.Dispatcher.UIThread.Post(
-                () => HandheldLauncher.App.Diagnostics.StartupTimeline.Mark("interface ociosa (pronta para uso)"),
+                () => { HandheldLauncher.App.Diagnostics.StartupTimeline.Mark("interface ociosa (pronta para uso)"); HandheldLauncher.App.Platform.UpdateSplash.Dismiss(); },
                 Avalonia.Threading.DispatcherPriority.Background); // ApplicationIdle esperava 40+ min com o launcher escondido
             try { InputBlockService.RecoverOrphanedSuspension(); }
             catch (Exception ex) { DebugLog.Write($"[InputBlock] Falha ao recuperar suspensão órfã na abertura: {ex.Message}"); }

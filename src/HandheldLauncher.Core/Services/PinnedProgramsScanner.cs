@@ -30,7 +30,7 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
         ("battlenet", "Battle.net", [@"%ProgramFiles(x86)%\Battle.net\Battle.net Launcher.exe", @"%ProgramFiles%\Battle.net\Battle.net Launcher.exe"], "https://download.battle.net/"),
         ("chrome", "Google Chrome", [@"%ProgramFiles%\Google\Chrome\Application\chrome.exe", @"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe", @"%LocalAppData%\Google\Chrome\Application\chrome.exe"], "https://www.google.com/chrome/"),
         ("edge", "Microsoft Edge", [@"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", @"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"], "https://www.microsoft.com/edge/download"),
-        ("claude", "Claude", ["appx:Claude_pzs8sxrjxfjjc", @"%LocalAppData%\AnthropicClaude\claude.exe", @"%LocalAppData%\Programs\Claude\Claude.exe", @"%ProgramFiles%\Claude\Claude.exe",
+        ("claude", "Claude", ["appx:Claude_pzs8sxrjxfjjc!Claude", @"%LocalAppData%\AnthropicClaude\claude.exe", @"%LocalAppData%\Programs\Claude\Claude.exe", @"%ProgramFiles%\Claude\Claude.exe",
             @"%AppData%\Microsoft\Windows\Start Menu\Programs\Anthropic\Claude.lnk", @"%AppData%\Microsoft\Windows\Start Menu\Programs\Claude.lnk", @"%ProgramData%\Microsoft\Windows\Start Menu\Programs\Claude.lnk"], "https://claude.ai/download"),
         ("explorer", "Explorador de Arquivos", [@"%WinDir%\explorer.exe"], null),
     ];
@@ -49,7 +49,7 @@ public sealed class PinnedProgramsScanner : IStoreLibraryScanner
     public PinnedProgramsScanner() : this(File.Exists, Environment.ExpandEnvironmentVariables) { }
 
     /// <param name="fixedArtDir">Pasta com {chave}_grid/hero/logo/icon/widegrid.png.</param>
-    /// <param name="resolveAppx">Família de pacote da Microsoft Store (ex.: Claude_pzs8sxrjxfjjc) → AppUserModelId instalado, ou null.</param>
+    /// <param name="resolveAppx">AppUserModelId da Microsoft Store ("Família!App", ex.: Claude_pzs8sxrjxfjjc!Claude) → o mesmo, se o pacote estiver instalado; senão null.</param>
     public PinnedProgramsScanner(string? fixedArtDir, Func<string, string?>? resolveAppx)
         : this(File.Exists, Environment.ExpandEnvironmentVariables, fixedArtDir, resolveAppx) { }
 
