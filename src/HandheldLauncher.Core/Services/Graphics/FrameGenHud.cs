@@ -18,6 +18,19 @@ public static class FrameGenHud
 
     public sealed record Line(string Text, bool Warning);
 
+    /// <summary>
+    /// 0.32 (ARC Raiders, 15/12): geração de quadros do próprio jogo (FSR/DLSS/XeSS FG). Aqui é o
+    /// contrário do AMD/Lossless: o jogo apresenta os quadros gerados pela própria cadeia de troca,
+    /// então o FPS medido já é o de SAÍDA. O base é estimado (metade — essas técnicas geram um
+    /// quadro por quadro real) e vem marcado com "~".
+    /// </summary>
+    public static Line DescribeGame(double? measuredFps)
+    {
+        if (measuredFps is not { } o || o < 2) return new Line("Jogo ON", false);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        return new Line($"Jogo ~{Math.Round(o / 2).ToString("0", inv)}→{Math.Round(o).ToString("0", inv)}", false);
+    }
+
     public static Line? Describe(FrameGenSource source, double? baseFps, double? outputFps) =>
         Describe(source, baseFps, outputFps, outputMeasured: source == FrameGenSource.Lossless && outputFps is not null);
 

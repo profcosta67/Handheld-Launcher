@@ -879,6 +879,9 @@ public partial class QsPanel : UserControl
         var fg = state.FrameGen;
         _losslessOn = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Lossless;
         BtnFgOff.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off);
+        // 0.32 (15/12): com a do launcher desligada e a do jogo ligada, o botão não diz "Desligada" (o ARC
+        // estava gerando quadros e o QS parecia dizer que não). Tocar nele continua sendo "nenhuma do launcher".
+        BtnFgOff.Content = fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off && state.GameFrameGen == true ? "Do jogo" : "Desligada";
         BtnFgAmd.Classes.Set("active", fg == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Amd);
         BtnLosslessToggle.Classes.Set("active", _losslessOn);
         BtnFgAmd.IsEnabled = afmfAvailable;

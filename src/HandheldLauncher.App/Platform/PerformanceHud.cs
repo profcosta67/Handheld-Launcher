@@ -196,6 +196,9 @@ public sealed class PerformanceHud : IDisposable
     private long _losslessPidAt;
     private long _afmfCheckedAt;
     private long _fgLoggedAt;
+    private int _gameFgPid;
+    private long _gameFgCheckedAt;
+    private bool? _gameFg;
 
     /// <summary>"FG AMD 30→60" / "FG LS 30→60" / "FG LS sem gerar" — null com a geração desligada.</summary>
     private HandheldLauncher.Core.Services.Graphics.FrameGenHud.Line? FrameGenLine(FrameStats? frames)
@@ -227,7 +230,18 @@ public sealed class PerformanceHud : IDisposable
             }
             else if (!wantEtw) { EtwFrameCounter.Shared.Release("fg"); _fgEtwHeld = false; }
         }
-        if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off) return null;
+        if (source == HandheldLauncher.Core.Services.Graphics.FrameGenSource.Off)
+        {
+            // 0.32: sem a do launcher, mostra a do próprio jogo (ARC Raiders com FSR FG ligado no menu).
+            var gamePid = GameSessionInfo.DetectedGamePid;
+            if (gamePid <= 0) { _gameFg = null; return null; }
+            if (gamePid != _gameFgPid || now - _gameFgCheckedAt > 10_000)
+            {
+                _gameFgPid = gamePid; _gameFgCheckedAt = now;
+                try { _gameFg = InGameFrameGen.Probe(null, gamePid); } catch (Exception ex) { DebugLog.Swallowed(ex); _gameFg = null; }
+            }
+            return _gameFg == true ? HandheldLauncher.Core.Services.Graphics.FrameGenHud.DescribeGame(frames?.Fps) : null;
+        }
 
         double? output = null;
         try

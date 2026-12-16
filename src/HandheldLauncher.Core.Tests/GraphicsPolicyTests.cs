@@ -104,6 +104,14 @@ public class FrameGenHudTests
     public void OffShowsNothing() => Assert.Null(FrameGenHud.Describe(FrameGenSource.Off, 30, 60));
 
     [Fact]
+    public void GameFrameGenEstimatesBaseFromMeasuredOutput()
+    {
+        Assert.Equal("Jogo ~22→43", FrameGenHud.DescribeGame(43.4).Text);
+        Assert.Equal("Jogo ON", FrameGenHud.DescribeGame(null).Text);
+        Assert.False(FrameGenHud.DescribeGame(43.4).Warning);
+    }
+
+    [Fact]
     public void LosslessMeasured()
     {
         Assert.Equal("LS 30→60", FrameGenHud.Describe(FrameGenSource.Lossless, 30.2, 59.8)!.Text);
