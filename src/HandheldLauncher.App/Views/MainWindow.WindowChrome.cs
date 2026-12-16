@@ -377,8 +377,14 @@ public partial class MainWindow : Window
         WindowState = WindowState.Minimized;
     }
 
+    // 0.32 (16/12): o launcher voltou do ARC em janela (com barra de título) em vez de tela cheia.
+    // Ao esconder em tela cheia e mostrar de novo, o Windows pode devolver a janela "normal" enquanto o
+    // Avalonia ainda acha que está em tela cheia — aí "WindowState = FullScreen" não faz nada.
+    private bool _fullScreenBeforeTray;
+
     private void MinimizeToTray()
     {
+        _fullScreenBeforeTray = WindowState == WindowState.FullScreen;
         if (OperatingSystem.IsWindows())
         {
             CreateTrayIcon();
@@ -386,6 +392,25 @@ public partial class MainWindow : Window
         }
         // Nunca esconder a janela se o shell não aceitar o ícone da bandeja.
         WindowState = WindowState.Minimized;
+    }
+
+    private void EnsureFullScreenAfterRestore()
+    {
+        try
+        {
+            if (!IsVisible || WindowState == WindowState.Minimized) return;
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null) return;
+            var scale = RenderScaling;
+            var w = (int)Math.Round(ClientSize.Width * scale);
+            var h = (int)Math.Round(ClientSize.Height * scale);
+            var full = WindowState == WindowState.FullScreen && Math.Abs(w - screen.Bounds.Width) <= 4 && Math.Abs(h - screen.Bounds.Height) <= 4;
+            if (full) return;
+            DebugLog.Write($"[RESTORE] Voltou fora da tela cheia ({w}x{h}, estado {WindowState}, tela {screen.Bounds.Width}x{screen.Bounds.Height}) — reaplicando.");
+            WindowState = WindowState.Normal;
+            WindowState = WindowState.FullScreen;
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
 
     public void QuitFromTray() { WatchdogGate.MarkDeliberateQuit(); Close(); }
@@ -409,6 +434,8 @@ public partial class MainWindow : Window
             }
             catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
+            if (_fullScreenBeforeTray)
+                Avalonia.Threading.Dispatcher.UIThread.Post(EnsureFullScreenAfterRestore, Avalonia.Threading.DispatcherPriority.Background);
             DebugLog.Write("[RESTORE] RestoreFromTray concluído.");
             HandheldLauncher.App.Input.GamepadPoller.ResetButtonLog();
             if (_overlayWindow is { } qs)

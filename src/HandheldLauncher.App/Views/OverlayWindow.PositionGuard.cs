@@ -84,6 +84,7 @@ public partial class OverlayWindow
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
     private bool _moveBlockerInstalled;
+    private bool _ghostShowLogged;
     private bool _blockLoggedThisShow;
 
     private void InstallMoveBlocker()
@@ -115,8 +116,23 @@ public partial class OverlayWindow
         if (msg != WM_WINDOWPOSCHANGING || lParam == IntPtr.Zero) return IntPtr.Zero;
         try
         {
-            if (!IsVisible || _expectedPosition is not { } expected) return IntPtr.Zero;
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            // 0.32 (16/12, beta.111): o fantasma voltou por outro caminho (sem SW_PARENTOPENING) e só foi
+            // escondido 0,3 s depois — o suficiente para aparecer por cima da tela do Xbox. Qualquer
+            // pedido de "mostrar" com o QS fechado perde o SWP_SHOWWINDOW aqui. O Show() do próprio QS
+            // já marca IsVisible=true antes de chegar ao Windows, então não é afetado.
+            if (!IsVisible && (pos.flags & SWP_SHOWWINDOW) != 0)
+            {
+                pos.flags &= ~SWP_SHOWWINDOW;
+                Marshal.StructureToPtr(pos, lParam, false);
+                if (!_ghostShowLogged)
+                {
+                    _ghostShowLogged = true;
+                    DebugLog.Write("[OVERLAY] Pedido para mostrar o QS fechado barrado (SWP_SHOWWINDOW).");
+                }
+                return IntPtr.Zero;
+            }
+            if (!IsVisible || _expectedPosition is not { } expected) return IntPtr.Zero;
             if ((pos.flags & SWP_NOMOVE) != 0) return IntPtr.Zero;
             if (Math.Abs(pos.x - expected.X) <= 4 && Math.Abs(pos.y - expected.Y) <= 4) return IntPtr.Zero;
 
