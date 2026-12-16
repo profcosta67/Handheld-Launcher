@@ -410,6 +410,11 @@ public partial class MainWindow : Window
             catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
             DebugLog.Write("[RESTORE] RestoreFromTray concluído.");
+            if (_overlayWindow is { } qs)
+            {
+                Avalonia.Threading.DispatcherTimer.RunOnce(() => qs.HideGhostIfAny("volta do launcher"), TimeSpan.FromMilliseconds(300));
+                Avalonia.Threading.DispatcherTimer.RunOnce(() => qs.HideGhostIfAny("volta do launcher, 2 s"), TimeSpan.FromSeconds(2));
+            }
         }
         catch (Exception ex)
         {

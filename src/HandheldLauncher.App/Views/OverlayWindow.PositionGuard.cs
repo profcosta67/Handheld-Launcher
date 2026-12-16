@@ -64,6 +64,25 @@ public partial class OverlayWindow
     // (WM_WINDOWPOSCHANGING): enquanto o painel está visível, só vale a posição que o launcher
     // escolheu. O vigia continua como rede de segurança.
     private const uint WM_WINDOWPOSCHANGING = 0x0046;
+    private const uint WM_SHOWWINDOW = 0x0018;
+    private const int SW_PARENTOPENING = 3;
+
+    /// <summary>
+    /// 0.32: rede de segurança do caso acima — se a janela nativa do QS está visível mas o QS está
+    /// fechado, esconde de novo. Chamado depois de o launcher voltar do jogo.
+    /// </summary>
+    public void HideGhostIfAny(string when)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows() || IsVisible) return;
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero || !IsWindowVisible(handle)) return;
+            ShowWindow(handle, 0 /* SW_HIDE */);
+            DebugLog.Write($"[OVERLAY] QS fechado estava visível na tela ({when}) — escondido de novo.");
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
     private bool _moveBlockerInstalled;
     private bool _blockLoggedThisShow;
 
@@ -83,6 +102,16 @@ public partial class OverlayWindow
 
     private IntPtr OnMoveBlockerWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // 0.32 (print de 15/12): o QS fechado reaparecia no meio da tela, parado e sem clique, quando
+        // o launcher voltava do jogo. O Windows reexibe as janelas "donas" escondidas quando a dona
+        // (o launcher, minimizado durante o jogo) é restaurada — WM_SHOWWINDOW com SW_PARENTOPENING.
+        // Para o Avalonia o QS continua fechado (não desenha nem recebe clique): o que se vê é um fantasma.
+        if (msg == WM_SHOWWINDOW && wParam != IntPtr.Zero && lParam == (IntPtr)SW_PARENTOPENING && !IsVisible)
+        {
+            DebugLog.Write("[OVERLAY] Windows tentou reexibir o QS fechado junto com o launcher — barrado.");
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (msg != WM_WINDOWPOSCHANGING || lParam == IntPtr.Zero) return IntPtr.Zero;
         try
         {
