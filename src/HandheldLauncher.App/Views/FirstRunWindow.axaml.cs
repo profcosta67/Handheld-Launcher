@@ -17,6 +17,9 @@ namespace HandheldLauncher.App.Views;
 public partial class FirstRunWindow : Window
 {
     private int _page;
+
+    /// <summary>A pessoa fechou o assistente (concluído, pulado ou B/X) — não o encerramento do launcher.</summary>
+    public bool UserClosed { get; private set; }
     private const int PageCount = 3;
 
     public FirstRunWindow()
@@ -35,6 +38,15 @@ public partial class FirstRunWindow : Window
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
         Opened += (_, _) => Dispatcher.UIThread.Post(() => BtnNext.Focus(NavigationMethod.Directional));
+        // 0.32 (15/12, instalação nova): o launcher se reabriu logo depois da 1ª abertura e o assistente,
+        // fechado junto, foi dado como concluído. Só conta como visto se a PESSOA fechou (botões, B, X).
+        Closing += (_, e) =>
+        {
+            if (e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OwnerWindowClosing)
+                DebugLog.Write("[PRIMEIRA EXECUÇÃO] Assistente fechado junto com o launcher — aparece de novo na próxima abertura.");
+            else
+                UserClosed = true;
+        };
         ShowPage(0);
     }
 

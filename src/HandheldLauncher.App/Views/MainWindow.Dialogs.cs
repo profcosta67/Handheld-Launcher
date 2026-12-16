@@ -171,6 +171,7 @@ public partial class MainWindow : Window
         bool openSettings;
         try { openSettings = await dialog.ShowDialog<bool>(this); }
         finally { _activeDialog = null; }
+        if (!dialog.UserClosed) return;   // fechado pelo encerramento do launcher: mostra de novo na próxima
         try
         {
             var settings = AppSettingsStore.Load();

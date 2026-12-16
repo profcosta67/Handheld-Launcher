@@ -6,7 +6,18 @@ namespace HandheldLauncher.App.Platform;
 internal static class StoreApps
 {
     /// <summary>Família do pacote (ex.: "Claude_pzs8sxrjxfjjc") → AppUserModelId do primeiro app, ou null se não estiver instalado.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string? Aumid, long At)> Cache = new();
+
     public static string? ResolveAumid(string packageFamilyName)
+    {
+        // 0.32: a biblioteca se refaz várias vezes; consulta o Windows no máximo a cada 10 min por pacote
+        if (Cache.TryGetValue(packageFamilyName, out var c) && Environment.TickCount64 - c.At < 600_000) return c.Aumid;
+        var found = ResolveCore(packageFamilyName);
+        Cache[packageFamilyName] = (found, Environment.TickCount64);
+        return found;
+    }
+
+    private static string? ResolveCore(string packageFamilyName)
     {
 #if WINDOWS
         try

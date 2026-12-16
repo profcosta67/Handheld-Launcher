@@ -94,6 +94,7 @@ public partial class App : Application
             var gameLauncher = new GameLauncher();
 
             SteamGridDbClient.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;
+            SteamLibraryScanner.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;   // 0.32: diagnóstico dos downloads
             var gridDbClient = new SteamGridDbClient(appSettings.SteamGridDbApiKey);
             var artworkService = new ArtworkService(gridDbClient, libraryStore);
 

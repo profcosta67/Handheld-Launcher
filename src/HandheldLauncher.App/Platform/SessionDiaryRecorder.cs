@@ -113,8 +113,10 @@ internal sealed class SessionDiaryRecorder : IDisposable
         _session.Add(seconds, battery.OnAc, battery.Watts, battery.Percent, fps, tdp, smart, target);
         var g = GameSessionInfo.Graphics;
         // 0.31: com a geração do próprio jogo ligada (ex.: FSR do ARC Raiders), o FPS medido já é o da tela
-        var inGameFg = pid > 0 && InGameFrameGen.Probe(null, pid) == true;
-        var fg = inGameFg && (g is null || g.FrameGen == "off") ? "game" : g?.FrameGen;
+        var probe = pid > 0 ? InGameFrameGen.Probe(null, pid) : null;
+        var inGameFg = probe == true;
+        // 0.32: a do jogo desligada no meio da partida conta como "off" (antes ficava sem dado)
+        var fg = inGameFg && (g is null || g.FrameGen == "off") ? "game" : g?.FrameGen ?? (probe == false ? "off" : null);
         if (fg != _lastFgLogged)
         {
             // 0.31: diagnóstico (13/12 a partida do ARC com o FSR ligado saiu "off" no diário)

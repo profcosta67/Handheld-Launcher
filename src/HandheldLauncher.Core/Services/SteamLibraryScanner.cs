@@ -79,23 +79,42 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
     /// GetLibraryFolders/varredura de appmanifest_*.acf de
     /// ScanInstalledGames acima, só muda o que extrai de cada manifesto.
     /// </summary>
+    /// <summary>0.32: diagnóstico dos downloads no log do launcher (o App liga no DebugLog).</summary>
+    public static Action<string>? Log { get; set; }
+    private static string? _lastDownloadsNote;
+
     public IReadOnlyList<DownloadProgressInfo> ScanActiveDownloads()
     {
         var results = new List<DownloadProgressInfo>();
-        if (_steamRoot is null) return results;
+        if (_steamRoot is null) { Note("Steam não encontrada — sem acompanhamento de downloads."); return results; }
         var log = SteamContentLog.Read(_steamRoot);
+        var libraries = 0;
+        var manifests = 0;
 
         foreach (var libraryPath in GetLibraryFolders(_steamRoot))
         {
             var steamappsDir = Path.Combine(libraryPath, "steamapps");
             if (!Directory.Exists(steamappsDir)) continue;
+            libraries++;
 
-            foreach (var manifestPath in Directory.EnumerateFiles(steamappsDir, "appmanifest_*.acf"))
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(steamappsDir, "appmanifest_*.acf").ToList(); }
+            catch (Exception ex) { Note($"Biblioteca '{libraryPath}' ilegível: {ex.GetType().Name}"); continue; }
+            foreach (var manifestPath in files)
             {
-                var progress = TryParseDownloadProgress(manifestPath, log, steamappsDir);
-                if (progress is not null) results.Add(progress);
+                manifests++;
+                // 0.32 (15/12, SSD novo): um manifesto sendo escrito pela Steam derrubava a lista inteira.
+                try
+                {
+                    var progress = TryParseDownloadProgress(manifestPath, log, steamappsDir);
+                    if (progress is not null) results.Add(progress);
+                }
+                catch (Exception ex) { Note($"Manifesto ignorado ({Path.GetFileName(manifestPath)}): {ex.GetType().Name}"); }
             }
         }
+
+        var active = log?.Count(kv => kv.Value.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating) ?? 0;
+        Note($"Steam em '{_steamRoot}': {libraries} biblioteca(s), {manifests} manifesto(s), log da Steam {(log is null ? "não lido" : $"com {active} app(s) baixando/atualizando")} → {results.Count} na lista: {string.Join(", ", results.Select(r => $"{r.Title} ({r.Phase})"))}");
 
         // O que a Steam está mexendo agora vem primeiro; o resto fica "Na fila", na ordem do log.
         return results
@@ -115,6 +134,14 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
     /// documentados oficialmente, enquanto comparar os dois Bytes é um
     /// sinal simples e estável.
     /// </summary>
+    /// <summary>Escreve só quando muda (a varredura roda a cada poucos segundos).</summary>
+    private static void Note(string text)
+    {
+        if (text == _lastDownloadsNote) return;
+        _lastDownloadsNote = text;
+        try { Log?.Invoke("[DOWNLOADS] " + text); } catch { }
+    }
+
     private static DownloadProgressInfo? TryParseDownloadProgress(string manifestPath,
         Dictionary<string, SteamContentLog.AppStatus>? log = null, string? steamappsDir = null)
     {
