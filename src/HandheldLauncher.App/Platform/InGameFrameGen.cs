@@ -18,11 +18,15 @@ internal static class InGameFrameGen
     private static bool? _value;
     private static string? _lastLogged;
 
-    public static bool? Probe(string? gameDirectory, int pid)
+    /// <param name="fresh">
+    /// 0.32 (ARC, 16/12): pedido da pessoa no QS — ignora o guardado. Ela desligou a geração do jogo no
+    /// menu e, segundos depois, o QS recusou a da AMD com a leitura de antes ("o jogo já está com a dele").
+    /// </param>
+    public static bool? Probe(string? gameDirectory, int pid, bool fresh = false)
     {
         lock (Gate)
         {
-            if (pid == _pid && Environment.TickCount64 - _at < 30_000) return _value;
+            if (!fresh && pid == _pid && Environment.TickCount64 - _at < 30_000) return _value;
         }
         bool? value = null;
         try

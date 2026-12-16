@@ -35,7 +35,7 @@ public partial class OverlayWindow
     /// <summary>Abertura do QS: só lê se nenhuma troca estiver em andamento.</summary>
     private Task RefreshGraphicsIfIdleAsync() => _gfxBusy ? Task.CompletedTask : RefreshGraphicsAsync();
 
-    private async Task RefreshGraphicsAsync(string status = "")
+    private async Task RefreshGraphicsAsync(string status = "", bool freshGameProbe = false)
     {
         WireGraphics();
         var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
@@ -55,7 +55,7 @@ public partial class OverlayWindow
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.SuperResolution) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.Chill) : null,
                 ok ? AmdGraphics.IsEnabled(AmdGraphics.Feature.FsrUpgrade) : null,
-                InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid));   // 0.31: também a configuração da Unreal
+                InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid, freshGameProbe));   // 0.31: também a configuração da Unreal
         });
 
         bool limit;
@@ -110,7 +110,7 @@ public partial class OverlayWindow
         _gfxBusy = true;
         try
         {
-            await RefreshGraphicsAsync();   // decide sobre o estado real
+            await RefreshGraphicsAsync(freshGameProbe: true);   // decide sobre o estado real (relê o .ini do jogo agora)
             if (_gfx.FrameGen == source) { DebugLog.Write($"[GRAFICOS] Geração de quadros → {source}: já estava."); return; }
             var decision = GraphicsPolicy.Request(_gfx, GraphicsFeature.FrameGen, source != FrameGenSource.Off, source);
             var notes = new List<string>(decision.Notes);
@@ -295,7 +295,7 @@ public partial class OverlayWindow
         if (on)
         {
             var gameDir = _viewModel.RunningGame?.ExecutablePath is { Length: > 0 } exe ? Path.GetDirectoryName(exe) : null;
-            if (InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid) == true)
+            if (InGameFrameGen.Probe(gameDir, GameSessionInfo.DetectedGamePid, fresh: true) == true)
             {
                 DebugLog.Write("[RECEITA] Geração de quadros da AMD não ligada: o jogo está com a dele ligada.");
                 return false;
