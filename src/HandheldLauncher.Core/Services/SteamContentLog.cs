@@ -10,7 +10,7 @@ namespace HandheldLauncher.Core.Services;
 /// </summary>
 public static class SteamContentLog
 {
-    public enum Phase { None, Downloading, Updating, Paused, Finished }
+    public enum Phase { None, Downloading, Updating, Paused, Queued, Finished }
 
     public sealed class AppStatus
     {
@@ -23,9 +23,10 @@ public static class SteamContentLog
         public int LastLine { get; set; }
     }
 
-    private static readonly Regex UpdateChanged = new(@"AppID\s+(\d+)\s+update changed\s*:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // 0.32 (log real de 15/12): a Steam escreve "AppID 123 App update changed : ..." — com "App" antes.
+    private static readonly Regex UpdateChanged = new(@"AppID\s+(\d+)\s+(?:App\s+)?update changed\s*:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex StateChanged = new(@"AppID\s+(\d+)\s+state changed\s*:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex Finished = new(@"AppID\s+(\d+)\s+(?:finished update|update canceled|update cancelled)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Finished = new(@"AppID\s+(\d+)\s+(?:finished update|update canceled|update cancelled)(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Started = new(@"AppID\s+(\d+)\s+update started\s*:\s*download\s+(\d+)\s*/\s*(\d+).*?stage\s+(\d+)\s*/\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static Dictionary<string, AppStatus> Parse(string text)
@@ -62,10 +63,14 @@ public static class SteamContentLog
                 var flags = m.Groups[2].Value;
                 if (Contains(flags, "Fully Installed") && !Contains(flags, "Update Required") && !Contains(flags, "Update Running"))
                     s.Phase = Phase.Finished;
+                // 0.32: na fila da Steam (ou suspenso pela própria Steam para outro passar na frente)
+                else if (Contains(flags, "Update Queued") && !Contains(flags, "Update Running") && s.Phase is not (Phase.Downloading or Phase.Updating))
+                    s.Phase = Contains(flags, "Paused") ? Phase.Paused : Phase.Queued;   // "(Suspended)" = esperando a vez
             }
             else if ((m = Finished.Match(line)).Success)
             {
-                Get(result, m.Groups[1].Value, i).Phase = Phase.Finished;
+                // "update canceled : Priority (Suspended)" é a Steam pondo outro na frente, não o fim
+                Get(result, m.Groups[1].Value, i).Phase = Contains(m.Groups[2].Value, "Suspended") ? Phase.Queued : Phase.Finished;
             }
         }
         return result;

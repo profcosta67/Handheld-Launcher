@@ -22,4 +22,25 @@ public class SteamContentLogTests
         Assert.Equal(SteamContentLog.Phase.None, d["1808500"].Phase);
         Assert.Equal(SteamContentLog.Phase.Finished, d["228980"].Phase);
     }
+
+    [Fact]
+    public void RealSteamLog_Dec2026_AppPrefix_QueueAndSuspended()
+    {
+        var text = string.Join("\n", new[]
+        {
+            "[2026-12-15 23:03:18] AppID 1030830 state changed : Update Required,Update Queued,Update Running,",
+            "[2026-12-15 23:03:22] AppID 1030830 App update changed : Running Update,Preallocating,",
+            "[2026-12-15 23:03:42] AppID 1030830 update canceled : Priority (Suspended)",
+            "[2026-12-15 23:03:43] AppID 1030830 App update changed : Running Update,Stopping,",
+            "[2026-12-15 23:04:01] AppID 1030830 App update changed : None",
+            "[2026-12-15 23:04:01] AppID 1030830 state changed : Update Required,Update Queued, (Suspended)",
+            "[2026-12-15 23:04:02] AppID 1623730 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,",
+            "[2026-12-15 23:04:03] AppID 1623730 update started : download 5405861600/5405861600, store 0/0, reuse 20056668423/34438382056, delta 3203489201/4136458971, stage 27070594588/41903560847 ",
+            "[2026-12-15 23:04:03] AppID 1623730 App update changed : Running Update,Staging,",
+        });
+        var log = SteamContentLog.Parse(text);
+        Assert.Equal(SteamContentLog.Phase.Updating, log["1623730"].Phase);
+        Assert.Equal(41903560847, log["1623730"].StageTotal);
+        Assert.Equal(SteamContentLog.Phase.Queued, log["1030830"].Phase);
+    }
 }

@@ -113,8 +113,8 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
             }
         }
 
-        var active = log?.Count(kv => kv.Value.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating) ?? 0;
-        Note($"Steam em '{_steamRoot}': {libraries} biblioteca(s), {manifests} manifesto(s), log da Steam {(log is null ? "não lido" : $"com {active} app(s) baixando/atualizando")} → {results.Count} na lista: {string.Join(", ", results.Select(r => $"{r.Title} ({r.Phase})"))}");
+        var active = log?.Count(kv => kv.Value.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating or SteamContentLog.Phase.Queued or SteamContentLog.Phase.Paused) ?? 0;
+        Note($"Steam em '{_steamRoot}': {libraries} biblioteca(s), {manifests} manifesto(s), log da Steam {(log is null ? "não lido" : $"com {active} app(s) baixando/atualizando/na fila")} → {results.Count} na lista: {string.Join(", ", results.Select(r => $"{r.Title} ({r.Phase})"))}");
 
         // O que a Steam está mexendo agora vem primeiro; o resto fica "Na fila", na ordem do log.
         return results
@@ -172,7 +172,7 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
 
         var downloadPending = bytesToDownload > 0 && bytesDownloaded < bytesToDownload;
         var stagePending = bytesToStage > 0 && bytesStaged < bytesToStage;
-        var liveRunning = live?.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating or SteamContentLog.Phase.Paused;
+        var liveRunning = live?.Phase is SteamContentLog.Phase.Downloading or SteamContentLog.Phase.Updating or SteamContentLog.Phase.Paused or SteamContentLog.Phase.Queued;
         // 0.31: a Steam terminou segundo o log → não é mais download, mesmo com o .acf ainda velho.
         if (live?.Phase == SteamContentLog.Phase.Finished) return null;
         if (!downloadPending && !stagePending && !liveRunning) return null;
@@ -211,6 +211,8 @@ public sealed class SteamLibraryScanner : ISteamLibraryScanner
                 phase = "Atualizando arquivos"; percent = stagePct; break;
             case SteamContentLog.Phase.Downloading:
                 phase = "Baixando"; percent = downloadPct; break;
+            case SteamContentLog.Phase.Queued:
+                phase = "Na fila"; percent = downloadPending ? downloadPct : stagePct; break;
             case SteamContentLog.Phase.Paused:
                 phase = "Pausado"; percent = downloadPending ? downloadPct : stagePct; break;
             default:

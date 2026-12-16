@@ -196,7 +196,10 @@ public sealed partial class MainViewModel
         _artworkPauseGate.Set();
         IsFetchingArtwork = true;
         
+        // 0.32 (15/12): o que o SteamGridDB não tem (ícones, programas não instalados) era tentado de novo a cada
+        // "Atualizar capas" — a contagem sempre começava em 74. Agora fica anotado por 3 dias.
         _failedAssets.Clear();
+        foreach (var key in ArtworkMisses.LoadActive()) _failedAssets.Add(key);
 
         ArtworkDownloadPopupWindow? modal = null;
         Task? dialogTask = null;
@@ -255,10 +258,11 @@ public sealed partial class MainViewModel
                 catch (Exception ex) { DebugLog.Write($"[SGDB] Falha ao carregar owned games: {ex.Message}"); }
             }
 
-            static bool HasPendingWork(GameEntry g) =>
-                NeedsDownload(g.GridImagePath) || NeedsDownload(g.HeroImagePath) ||
-                NeedsDownload(g.LogoImagePath) || NeedsDownload(g.WideGridImagePath) ||
-                NeedsDownload(g.IconImagePath);
+            bool Missing(GameEntry g, string? path, string slot) => NeedsDownload(path) && !_failedAssets.Contains($"{g.Id}_{slot}");
+            bool HasPendingWork(GameEntry g) =>
+                Missing(g, g.GridImagePath, "grid") || Missing(g, g.HeroImagePath, "hero") ||
+                Missing(g, g.LogoImagePath, "logo") || Missing(g, g.WideGridImagePath, "widegrid") ||
+                Missing(g, g.IconImagePath, "icon");
 
             var installedPending = installed.Where(g => !HandheldLauncher.Core.Services.PinnedProgramsScanner.HasFixedArt(g)).Where(HasPendingWork).ToList();   // 0.31: arte fixa não busca nada
             var ownedPending = ownedEntries.Where(HasPendingWork).ToList();
@@ -353,6 +357,7 @@ public sealed partial class MainViewModel
             }
 
             DebugLog.Write($"[SGDB] === Concluído em {sw.Elapsed.TotalSeconds:F1}s === Processados={processed}/{total}, Sucessos={ok}, Skipped={skipped}");
+            ArtworkMisses.Save(_failedAssets);   // 0.32: não tenta de novo por 3 dias
             if (ok > 0) Refresh();
         }
         catch (Exception ex)
@@ -496,4 +501,41 @@ public sealed partial class MainViewModel
     }
 
     private void UpdateCoverPickerSelection() { for (var i = 0; i < CoverPickerCandidates.Count; i++) CoverPickerCandidates[i].IsSelected = i == _coverPickerIndex; }
+}
+
+/// <summary>
+/// 0.32: imagens que o SteamGridDB não tem para um jogo/programa (chave "{id}_{tipo}"), com a data.
+/// Valem 3 dias (se a internet caiu numa rodada, volta logo); "Personalizar" continua mostrando o que houver.
+/// </summary>
+internal static class ArtworkMisses
+{
+    private static readonly string FilePath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HandheldLauncher", "artwork-missing.json");
+    private static readonly TimeSpan Ttl = TimeSpan.FromDays(3);
+    private static Dictionary<string, DateTime> _known = new();
+
+    public static IReadOnlyCollection<string> LoadActive()
+    {
+        try
+        {
+            if (System.IO.File.Exists(FilePath))
+                _known = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, DateTime>>(System.IO.File.ReadAllText(FilePath)) ?? new();
+        }
+        catch { _known = new(); }
+        var now = DateTime.UtcNow;
+        foreach (var expired in _known.Where(kv => now - kv.Value > Ttl).Select(kv => kv.Key).ToList()) _known.Remove(expired);
+        return _known.Keys.ToList();
+    }
+
+    public static void Save(IEnumerable<string> failed)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            foreach (var key in failed) if (!_known.ContainsKey(key)) _known[key] = now;
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FilePath)!);
+            System.IO.File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(_known));
+        }
+        catch { }
+    }
 }
