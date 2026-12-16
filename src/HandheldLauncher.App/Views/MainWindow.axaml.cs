@@ -140,6 +140,7 @@ public partial class MainWindow : Window
     private ILibraryLayout _libraryLayout = null!;
     private bool _linuxQsSemFoco;
     private OverlayWindow? _overlayWindow;
+    private bool _idleMarked;
     private DateTime _lastOverlayToggle = DateTime.MinValue;
 
     private OverlayHotkeyWatcher? _overlayHotkeyWatcher;
@@ -270,7 +271,13 @@ public partial class MainWindow : Window
         {
             HandheldLauncher.App.Diagnostics.StartupTimeline.MarkOnce("janela aberta na tela");
             Avalonia.Threading.Dispatcher.UIThread.Post(
-                () => { HandheldLauncher.App.Diagnostics.StartupTimeline.Mark("interface ociosa (pronta para uso)"); HandheldLauncher.App.Platform.UpdateSplash.Dismiss(); },
+                () =>
+                {
+                    // 0.32: só na abertura — o Opened volta a disparar a cada volta do jogo e o log
+                    // mostrava "+766332 ms" como se fosse tempo de abertura.
+                    if (!_idleMarked) { _idleMarked = true; HandheldLauncher.App.Diagnostics.StartupTimeline.Mark("interface ociosa (pronta para uso)"); }
+                    HandheldLauncher.App.Platform.UpdateSplash.Dismiss();
+                },
                 Avalonia.Threading.DispatcherPriority.Background); // ApplicationIdle esperava 40+ min com o launcher escondido
             try { InputBlockService.RecoverOrphanedSuspension(); }
             catch (Exception ex) { DebugLog.Write($"[InputBlock] Falha ao recuperar suspensão órfã na abertura: {ex.Message}"); }
@@ -554,36 +561,54 @@ public partial class MainWindow : Window
         catch (Exception ex) { DebugLog.Write($"[MAIN] Falha ao abrir URL externa: {ex.Message}"); }
     }
 
+    private bool _overlayStartupQueued;
+
+    private void CreateOverlayAtStartup(MainViewModel vm)
+    {
+        var createdHere = false;
+        try
+        {
+            if (_overlayWindow == null)
+            {
+                DebugLog.Write("[OVERLAY] Criando OverlayWindow na inicialização (restaura TDP/ventoinha).");
+                _overlayWindow = new OverlayWindow(vm, _hidHideService);
+                createdHere = true;
+            }
+            else DebugLog.Write("[OVERLAY] QS já criado pelo atalho antes da criação adiada.");
+            // 0.29: receita que ficou aplicada (launcher fechou ou caiu com o jogo aberto) é
+            // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
+            // 0.30: jogo da biblioteca já aberto (o launcher reiniciou no meio do jogo)? Adota antes
+            // do TDP inteligente começar (8 s) e da limpeza da receita (6 s).
+            // A limpeza da receita espera a busca terminar (senão desfaria a receita do jogo adotado).
+            var restoreAt = DateTime.UtcNow.AddSeconds(6);
+            _ = AdoptThenRestoreAsync();
+            async System.Threading.Tasks.Task AdoptThenRestoreAsync()
+            {
+                if (OperatingSystem.IsWindows()) await AdoptRunningGameAsync(vm);
+                var wait = restoreAt - DateTime.UtcNow;
+                if (wait > TimeSpan.Zero) await System.Threading.Tasks.Task.Delay(wait);
+                if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
+            }
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"[OVERLAY] Falha ao criar OverlayWindow na inicialização: {ex.Message}");
+            if (createdHere) _overlayWindow = null;
+        }
+    }
+
     private void OnDataContextChanged(object? sender, EventArgs e)
     {
         if (DataContext is not MainViewModel vm) return;
 
-        if (_overlayWindow == null)
+        // 0.32 (auditoria, abertura): o QS era criado aqui, dentro da criação da janela principal — e o
+        // construtor dele restaura TDP e ventoinha (≈1,5 s no log de 15/12) antes de a biblioteca aparecer.
+        // Agora vem logo depois, com prioridade de fundo: a janela desenha primeiro. Se o atalho abrir o QS
+        // antes disso, ele já é criado ali (e a restauração acontece igual, no construtor).
+        if (!_overlayStartupQueued)
         {
-            try
-            {
-                DebugLog.Write("[OVERLAY] Criando OverlayWindow na inicialização (restaura TDP/ventoinha).");
-                _overlayWindow = new OverlayWindow(vm, _hidHideService);
-                // 0.29: receita que ficou aplicada (launcher fechou ou caiu com o jogo aberto) é
-                // desfeita depois que o QS terminou de restaurar TDP/ventoinha — e só sem jogo aberto.
-                // 0.30: jogo da biblioteca já aberto (o launcher reiniciou no meio do jogo)? Adota antes
-                // do TDP inteligente começar (8 s) e da limpeza da receita (6 s).
-                // A limpeza da receita espera a busca terminar (senão desfaria a receita do jogo adotado).
-                var restoreAt = DateTime.UtcNow.AddSeconds(6);
-                _ = AdoptThenRestoreAsync();
-                async System.Threading.Tasks.Task AdoptThenRestoreAsync()
-                {
-                    if (OperatingSystem.IsWindows()) await AdoptRunningGameAsync(vm);
-                    var wait = restoreAt - DateTime.UtcNow;
-                    if (wait > TimeSpan.Zero) await System.Threading.Tasks.Task.Delay(wait);
-                    if (vm.RunningGame is null) _overlayWindow?.RestoreRecipe("abertura do launcher");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLog.Write($"[OVERLAY] Falha ao criar OverlayWindow na inicialização: {ex.Message}");
-                _overlayWindow = null;
-            }
+            _overlayStartupQueued = true;
+            Dispatcher.UIThread.Post(() => CreateOverlayAtStartup(vm), DispatcherPriority.Background);
         }
 
         SuspendGuardianService.Start(() =>

@@ -489,7 +489,10 @@ private void SetAddButtonFocused(bool focused)
                         _procDeadTicks = 0;
                         procDead = false;
                     }
-                    else if (procDead && ++_procDeadTicks < 5)
+                    // 0.32 (auditoria, ARC 15/12): a janela já tinha sumido havia 6 s quando o processo
+                    // morreu, e ainda esperava mais 5 s — 11 s para voltar. Com a janela fora da tela
+                    // há 3 s ou mais não há "outra janela do jogo" a esperar: volta na hora.
+                    else if (procDead && _gameWindowMissingSeconds < 3 && ++_procDeadTicks < 5)
                     {
                         if (_procDeadTicks == 1) DebugLog.Write("[JOGO-WATCHER] Processo do jogo saiu — esperando 5 s por outra janela do jogo antes de voltar.");
                         return;

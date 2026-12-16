@@ -27,22 +27,53 @@ public sealed class LibraryService : ILibraryService
         _storeScanners = storeScanners ?? Array.Empty<IStoreLibraryScanner>();
         _steamOwnedGamesClient = steamOwnedGamesClient;
 
-        try
+        // 0.32 (auditoria, abertura): a primeira varredura roda em segundo plano, junto com o resto da
+        // abertura (driver AMD, HidHide, HUD…), em vez de segurar tudo. Quem pede a lista antes de ela
+        // terminar espera por ela — nunca vê uma lista vazia ou pela metade.
+        _initialScan = Task.Run(() =>
         {
-            Refresh();
-        }
-        catch (Exception ex)
+            try { Refresh(); }
+            catch (Exception ex) { Log?.Invoke($"[BIBLIOTECA] Falha na primeira varredura: {ex.Message}"); }
+        });
+    }
+
+    /// <summary>0.32: registro (o App liga no DebugLog) — tempo de cada varredura.</summary>
+    public static Action<string>? Log;
+
+    private readonly object _refreshGate = new();
+    private readonly Task? _initialScan;
+
+    private void WaitInitialScan()
+    {
+        var t = _initialScan;
+        if (t is { IsCompleted: false })
         {
-            System.Diagnostics.Debug.WriteLine($"[LibraryService] Falha crítica no construtor: {ex.Message}");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            t.Wait();
+            Log?.Invoke($"[BIBLIOTECA] Esperou a primeira varredura por {sw.ElapsedMilliseconds} ms.");
         }
     }
 
-    public IReadOnlyList<GameEntry> Games => _games;
+    public IReadOnlyList<GameEntry> Games
+    {
+        get { WaitInitialScan(); return _games; }
+    }
 
     public void Refresh()
     {
-        // Carrega os overrides UMA VEZ e guarda no cache
-        _cachedOverrides = _store.LoadOverrides();
+        lock (_refreshGate) RefreshCore();
+    }
+
+    private void RefreshCore()
+    {
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        var step = System.Diagnostics.Stopwatch.StartNew();
+        var timings = new List<string>();
+        void Took(string name) { timings.Add($"{name} {step.ElapsedMilliseconds}"); step.Restart(); }
+
+        // Carrega os overrides UMA VEZ e guarda no cache (cópia local: outro método pode zerar o campo no meio)
+        var overrides = _store.LoadOverrides();
+        _cachedOverrides = overrides;
         var merged = new List<GameEntry>();
 
         // 1. Scanner Steam
@@ -50,7 +81,7 @@ public sealed class LibraryService : ILibraryService
         {
             foreach (var game in _steamScanner.ScanInstalledGames())
             {
-                ApplyOverride(game, _cachedOverrides);
+                ApplyOverride(game, overrides);
                 merged.Add(game);
             }
         }
@@ -59,12 +90,14 @@ public sealed class LibraryService : ILibraryService
             System.Diagnostics.Debug.WriteLine($"[LibraryService] Erro ao escanear Steam: {ex.Message}");
         }
 
+        Took("Steam");
+
         // 2. Jogos Manuais
         try
         {
             foreach (var game in _store.LoadManualGames())
             {
-                ApplyOverride(game, _cachedOverrides);
+                ApplyOverride(game, overrides);
                 merged.Add(game);
             }
         }
@@ -84,7 +117,7 @@ public sealed class LibraryService : ILibraryService
                     {
                         continue;
                     }
-                    ApplyOverride(game, _cachedOverrides);
+                    ApplyOverride(game, overrides);
                     merged.Add(game);
                 }
             }
@@ -94,6 +127,8 @@ public sealed class LibraryService : ILibraryService
             }
         }
 
+        Took("manuais+Xbox");
+
         // 4. Lojas (Epic, GOG, EA, Ubisoft)
         foreach (var scanner in _storeScanners)
         {
@@ -101,6 +136,7 @@ public sealed class LibraryService : ILibraryService
             try
             {
                 scanned = scanner.ScanInstalledGames();
+                Took(scanner.GetType().Name.Replace("LibraryScanner", "").Replace("Scanner", ""));
             }
             catch (Exception ex)
             {
@@ -118,7 +154,7 @@ public sealed class LibraryService : ILibraryService
                 var fixedArt = PinnedProgramsScanner.HasFixedArt(game)
                     ? (game.GridImagePath, game.HeroImagePath, game.LogoImagePath, game.IconImagePath, game.WideGridImagePath)
                     : default;
-                ApplyOverride(game, _cachedOverrides);
+                ApplyOverride(game, overrides);
                 if (PinnedProgramsScanner.IsPinned(game)) game.IsApplication = true;   // fixo: sempre em Programas
                 if (PinnedProgramsScanner.HasFixedArt(game) && fixedArt.GridImagePath is not null)
                     (game.GridImagePath, game.HeroImagePath, game.LogoImagePath, game.IconImagePath, game.WideGridImagePath) = fixedArt;   // arte fixa vence (logo vazio: aparece o nome)
@@ -128,6 +164,7 @@ public sealed class LibraryService : ILibraryService
 
         merged.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.OrdinalIgnoreCase));
         _games = merged;
+        Log?.Invoke($"[BIBLIOTECA] Varredura: {merged.Count} itens em {total.ElapsedMilliseconds} ms ({string.Join(", ", timings)} ms).");
     }
 
     private static bool SameLaunchTarget(GameEntry a, GameEntry b)
@@ -210,7 +247,7 @@ public sealed class LibraryService : ILibraryService
 
     public void SetFavorite(string gameId, bool isFavorite)
     {
-        var existing = _games.FirstOrDefault(g => g.Id == gameId);
+        var existing = Games.FirstOrDefault(g => g.Id == gameId);
         var overrideData = OverrideFor(gameId);
         overrideData.IsFavorite = isFavorite;
         _store.SaveOverride(gameId, overrideData);
@@ -231,7 +268,7 @@ public sealed class LibraryService : ILibraryService
 
     public void MarkLaunched(string gameId)
     {
-        var existing = _games.FirstOrDefault(g => g.Id == gameId);
+        var existing = Games.FirstOrDefault(g => g.Id == gameId);
         var overrideData = OverrideFor(gameId);
         overrideData.LastPlayedUtc = DateTimeOffset.UtcNow;
         _store.SaveOverride(gameId, overrideData);
@@ -264,7 +301,7 @@ public sealed class LibraryService : ILibraryService
 
         var owned = await _steamOwnedGamesClient.GetOwnedGamesAsync(ct);
 
-        var installedAppIds = _games
+        var installedAppIds = Games
             .Where(g => g.Source == GameSource.Steam && g.SteamAppId is not null)
             .Select(g => g.SteamAppId!.Value)
             .ToHashSet();

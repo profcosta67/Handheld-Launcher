@@ -75,6 +75,9 @@ public partial class App : Application
                 catch (Exception ex) { DebugLog.Write($"[Startup] Falha ao salvar caminho do Eden detectado: {ex.Message}"); }
             }
 
+            // 0.32: antes de criar a biblioteca — a primeira varredura agora começa no construtor, em segundo plano
+            SteamLibraryScanner.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;   // 0.32: diagnóstico dos downloads
+            LibraryService.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;
             var steamScanner = new SteamLibraryScanner();
             var xboxFolderScanner = appSettings.XboxScanFolders.Count > 0
                 ? new XboxFolderScanner(appSettings.XboxScanFolders)
@@ -94,7 +97,6 @@ public partial class App : Application
             var gameLauncher = new GameLauncher();
 
             SteamGridDbClient.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;
-            SteamLibraryScanner.Log = HandheldLauncher.App.Diagnostics.DebugLog.Write;   // 0.32: diagnóstico dos downloads
             var gridDbClient = new SteamGridDbClient(appSettings.SteamGridDbApiKey);
             var artworkService = new ArtworkService(gridDbClient, libraryStore);
 

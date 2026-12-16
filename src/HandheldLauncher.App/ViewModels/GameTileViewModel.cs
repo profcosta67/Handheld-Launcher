@@ -42,13 +42,19 @@ public sealed class GameTileViewModel : ViewModelBase
                 if (!File.Exists(path)) return false;
                 var lastWrite = File.GetLastWriteTimeUtc(path);
                 if (LogoValidityCache.TryGetValue(path, out var cached) && cached.LastWriteUtc == lastWrite) return cached.Valid;
+                // 0.32 (auditoria): basta o cabeçalho — antes decodificava o logo inteiro na thread da tela,
+                // um por tile, a cada abertura. Formato desconhecido ainda cai na decodificação completa.
                 bool valid;
-                try
+                if (HandheldLauncher.Core.Services.Artwork.ImageHeader.TryReadSize(path) is not null) valid = true;
+                else
                 {
-                    using var bmp = new Bitmap(path);
-                    valid = bmp.PixelSize.Width > 0 && bmp.PixelSize.Height > 0;
+                    try
+                    {
+                        using var bmp = new Bitmap(path);
+                        valid = bmp.PixelSize.Width > 0 && bmp.PixelSize.Height > 0;
+                    }
+                    catch { valid = false; }
                 }
-                catch { valid = false; }
                 LogoValidityCache[path] = (lastWrite, valid);
                 return valid;
             }

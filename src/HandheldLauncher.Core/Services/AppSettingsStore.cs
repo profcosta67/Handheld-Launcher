@@ -104,7 +104,9 @@ public static class AppSettingsStore
         }
     }
 
-        private static string? Unprotect(string? value)
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> UnprotectCache = new(StringComparer.Ordinal);
+
+    private static string? Unprotect(string? value)
     {
         if (value is null || !value.StartsWith(ProtectedPrefix, StringComparison.Ordinal)) return value;
 
@@ -115,10 +117,15 @@ public static class AppSettingsStore
             return null; 
         }
 
+        // 0.32 (auditoria): Load() é chamado em dezenas de lugares e cada chamada descriptografava as
+        // 3 chaves de novo. O mesmo texto protegido sempre dá o mesmo resultado: guarda por processo.
+        if (UnprotectCache.TryGetValue(value, out var known)) return known;
         try
         {
             var bytes = ProtectedData.Unprotect(Convert.FromBase64String(value[ProtectedPrefix.Length..]), Entropy, DataProtectionScope.CurrentUser);
-            return Encoding.UTF8.GetString(bytes);
+            var plain = Encoding.UTF8.GetString(bytes);
+            UnprotectCache[value] = plain;
+            return plain;
         }
         catch (Exception ex)
         {

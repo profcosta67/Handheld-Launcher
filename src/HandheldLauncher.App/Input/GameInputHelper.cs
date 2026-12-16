@@ -289,6 +289,7 @@ internal static unsafe class GameInputHelper
         uint lastStickButtons = 0;
         var stickLog = new HidComboReader.StickClickLog();
         var lastHeartbeat = DateTime.UtcNow;
+        var consecutiveFails = 0;
 
         DebugLog.Write($"GameInputHelper: entrando no loop de leitura (pai pid={parentPid}).");
         while (true)
@@ -308,6 +309,7 @@ internal static unsafe class GameInputHelper
             if (hr >= 0 && reading != IntPtr.Zero)
             {
                 okReads++;
+                consecutiveFails = 0;
                 var readingTable = *(IntPtr**)reading;
                 var getGamepadState = (delegate* unmanaged[Stdcall]<IntPtr, GamepadState*, byte>)readingTable[SlotGetGamepadState];
                 var release = (delegate* unmanaged[Stdcall]<IntPtr, uint>)readingTable[SlotRelease];
@@ -352,6 +354,7 @@ internal static unsafe class GameInputHelper
             else
             {
                 failReads++;
+                consecutiveFails++;
                 lastHr = hr;
             }
 
@@ -366,7 +369,10 @@ internal static unsafe class GameInputHelper
                 lastHeartbeat = DateTime.UtcNow;
             }
 
-            Thread.Sleep(30);
+            // 0.32 (auditoria, ARC 15/12): sem controle visível ao GameInput (jogando no mouse e teclado,
+            // controle desligado) eram ~1900 leituras falhas por minuto o jogo inteiro. Depois de ~3 s só
+            // falhando, lê 4x por segundo; a primeira leitura boa volta ao ritmo normal.
+            Thread.Sleep(consecutiveFails > 100 ? 250 : 30);
         }
     }
 

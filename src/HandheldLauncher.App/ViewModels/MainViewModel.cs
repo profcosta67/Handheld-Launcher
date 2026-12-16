@@ -156,7 +156,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _performanceOverlay = performanceOverlay; _updates = updates; _hud = hud;
         _steamOwnedGames = steamOwnedGames; _steamAchievements = steamAchievements;
 
-        _syncthingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _syncthingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };   // 0.32 (auditoria): era 2 s só para um texto de estado
         _syncthingTimer.Tick += (_, _) =>
         {
             using var __meter = HandheldLauncher.Core.Services.Power.ActivityMeter.Measure("syncthing");

@@ -23,6 +23,17 @@ public enum GamepadAction
 
 public sealed class GamepadPoller
 {
+    // 0.32 (auditoria): cada aperto de botão na biblioteca ia para o log (746 linhas num dia).
+    // Os primeiros bastam para diagnosticar o controle; depois disso, uma linha avisando e silêncio.
+    private const int MaxButtonLogLines = 60;
+    private static int _buttonLogLines;
+    private static void LogButton(string line)
+    {
+        var n = System.Threading.Interlocked.Increment(ref _buttonLogLines);
+        if (n <= MaxButtonLogLines) DebugLog.Write(line);
+        else if (n == MaxButtonLogLines + 1) DebugLog.Write($"[GamepadPoller] {MaxButtonLogLines} eventos de botão anotados — os próximos não vão para o log nesta sessão.");
+    }
+
     // === Calibração do analógico ===
     // Precisa passar de PressDeadzone para começar um movimento.
     private const short StickPressDeadzone = 18000;
@@ -191,7 +202,7 @@ public sealed class GamepadPoller
                 actions.Add(GamepadAction.MoveDown);
 
             if (actions.Count > 0)
-                DebugLog.Write($"[GamepadPoller] Ações slot {slot}: {string.Join(", ", actions)}");
+                LogButton($"[GamepadPoller] Ações slot {slot}: {string.Join(", ", actions)}");
 
             return actions;
         }
@@ -228,7 +239,7 @@ public sealed class GamepadPoller
                 state.HeldSince = DateTime.MinValue;
                 state.LastRepeat = DateTime.MinValue;
                 state.ReleasedAt = now;
-                DebugLog.Write($"[GamepadPoller] RELEASE {name} slot={slot}");
+                LogButton($"[GamepadPoller] RELEASE {name} slot={slot}");
             }
             return false;
         }
@@ -269,7 +280,7 @@ public sealed class GamepadPoller
         state.LastRepeat = now;
         state.FirstObservedPress = DateTime.MinValue;
         state.ReleasedAt = DateTime.MinValue;
-        DebugLog.Write($"[GamepadPoller] PRESS   {name} slot={slot}");
+        LogButton($"[GamepadPoller] PRESS   {name} slot={slot}");
         return true;
     }
 
