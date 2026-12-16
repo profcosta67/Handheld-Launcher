@@ -81,26 +81,20 @@ public sealed class HidHideService : IHidHideService, IDisposable
 
         // Diagnóstico (beta.71): como o driver estava ANTES de o launcher mexer — é o estado
         // com que o Windows passou pela tela de login neste boot.
-        // 0.32 (16/12): na primeira abertura depois da beta.111 o log parou exatamente aqui por minutos.
-        // Isto é só diagnóstico: roda à parte e a abertura não espera mais de 2 s por ele.
-        var control = _hidHideControl!;
-        var diag = System.Threading.Tasks.Task.Run(() =>
+        // 0.32 (16/12): a primeira abertura depois da beta.111 parou aqui por minutos. Fica síncrono (o
+        // driver não aceita duas conexões ao mesmo tempo), mas o tempo vai para o log.
+        var hidSw = System.Diagnostics.Stopwatch.StartNew();
+        try
         {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            try
-            {
-                var apps = control.ApplicationPaths.ToList();
-                DebugLog.Write($"[HIDHIDE] Estado encontrado ao abrir: ativo={ReadBack(() => control.IsActive)}, " +
-                    $"invertida={ReadBack(() => control.IsAppListInverted)}, bloqueados={control.BlockedInstanceIds.Count()}, " +
-                    $"apps({apps.Count})=[{string.Join(" | ", apps.Take(8))}] ({sw.ElapsedMilliseconds} ms)");
-            }
-            catch (Exception ex)
-            {
-                DebugLog.Swallowed(ex);
-            }
-        });
-        if (!diag.Wait(TimeSpan.FromSeconds(2)))
-            DebugLog.Write("[HIDHIDE] O driver não respondeu à leitura de estado em 2 s — abertura segue sem esperar.");
+            var apps = _hidHideControl.ApplicationPaths.ToList();
+            DebugLog.Write($"[HIDHIDE] Estado encontrado ao abrir: ativo={ReadBack(() => _hidHideControl.IsActive)}, " +
+                $"invertida={ReadBack(() => _hidHideControl.IsAppListInverted)}, bloqueados={_hidHideControl.BlockedInstanceIds.Count()}, " +
+                $"apps({apps.Count})=[{string.Join(" | ", apps.Take(8))}] ({hidSw.ElapsedMilliseconds} ms)");
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Swallowed(ex);
+        }
 
         try
         {

@@ -385,6 +385,7 @@ public partial class MainWindow : Window
     private void MinimizeToTray()
     {
         _fullScreenBeforeTray = WindowState == WindowState.FullScreen;
+        _restoreFullScreenFromTaskbar = false;   // não deixa dois "volta para tela cheia" brigando
         if (OperatingSystem.IsWindows())
         {
             CreateTrayIcon();
@@ -435,7 +436,10 @@ public partial class MainWindow : Window
             catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
             if (_fullScreenBeforeTray)
-                Avalonia.Threading.Dispatcher.UIThread.Post(EnsureFullScreenAfterRestore, Avalonia.Threading.DispatcherPriority.Background);
+            {
+                _fullScreenBeforeTray = false;
+                Avalonia.Threading.DispatcherTimer.RunOnce(EnsureFullScreenAfterRestore, TimeSpan.FromMilliseconds(400));
+            }
             DebugLog.Write("[RESTORE] RestoreFromTray concluído.");
             HandheldLauncher.App.Input.GamepadPoller.ResetButtonLog();
             if (_overlayWindow is { } qs)

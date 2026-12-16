@@ -84,7 +84,7 @@ public partial class OverlayWindow
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
     private bool _moveBlockerInstalled;
-    private bool _ghostShowLogged;
+    private DateTime _ghostShowLoggedAt = DateTime.MinValue;
     private bool _blockLoggedThisShow;
 
     private void InstallMoveBlocker()
@@ -125,9 +125,9 @@ public partial class OverlayWindow
             {
                 pos.flags &= ~SWP_SHOWWINDOW;
                 Marshal.StructureToPtr(pos, lParam, false);
-                if (!_ghostShowLogged)
+                if ((DateTime.UtcNow - _ghostShowLoggedAt).TotalSeconds > 10)
                 {
-                    _ghostShowLogged = true;
+                    _ghostShowLoggedAt = DateTime.UtcNow;
                     DebugLog.Write("[OVERLAY] Pedido para mostrar o QS fechado barrado (SWP_SHOWWINDOW).");
                 }
                 return IntPtr.Zero;
