@@ -27,6 +27,8 @@ public sealed class GamepadPoller
     // Os primeiros bastam para diagnosticar o controle; depois disso, uma linha avisando e silêncio.
     private const int MaxButtonLogLines = 60;
     private static int _buttonLogLines;
+    /// <summary>Volta a anotar botões (chamado quando o launcher volta de um jogo ou acorda).</summary>
+    public static void ResetButtonLog() => System.Threading.Interlocked.Exchange(ref _buttonLogLines, 0);
     private static void LogButton(string line)
     {
         var n = System.Threading.Interlocked.Increment(ref _buttonLogLines);

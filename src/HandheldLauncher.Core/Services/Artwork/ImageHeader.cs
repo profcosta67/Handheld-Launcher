@@ -34,7 +34,10 @@ public static class ImageHeader
 
         // BMP: BITMAPINFOHEADER, largura/altura em 18–25 (altura pode ser negativa)
         if (n >= 26 && head[0] == 'B' && head[1] == 'M')
-            return Valid(BitConverter.ToInt32(head, 18), Math.Abs(BitConverter.ToInt32(head, 22)));
+        {
+            var h = BitConverter.ToInt32(head, 22);
+            return h == int.MinValue ? null : Valid(BitConverter.ToInt32(head, 18), Math.Abs(h));
+        }
 
         // WebP: RIFF....WEBP + VP8 / VP8L / VP8X
         if (n >= 30 && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'

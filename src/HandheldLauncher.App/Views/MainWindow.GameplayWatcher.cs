@@ -490,9 +490,11 @@ private void SetAddButtonFocused(bool focused)
                         procDead = false;
                     }
                     // 0.32 (auditoria, ARC 15/12): a janela já tinha sumido havia 6 s quando o processo
-                    // morreu, e ainda esperava mais 5 s — 11 s para voltar. Com a janela fora da tela
-                    // há 3 s ou mais não há "outra janela do jogo" a esperar: volta na hora.
-                    else if (procDead && _gameWindowMissingSeconds < 3 && ++_procDeadTicks < 5)
+                    // morreu, e ainda esperava mais 5 s — 11 s para voltar. Agora a espera total (janela
+                    // ausente + processo morto) para em 8 s, a mesma regra de quando o processo segue vivo.
+                    // Não zera: um lançador intermediário que some e sai antes do jogo abrir (EA FC, 24/11)
+                    // ainda ganha os segundos que faltam para a janela do jogo de verdade aparecer.
+                    else if (procDead && ++_procDeadTicks < 5 && _gameWindowMissingSeconds + _procDeadTicks < 8)
                     {
                         if (_procDeadTicks == 1) DebugLog.Write("[JOGO-WATCHER] Processo do jogo saiu — esperando 5 s por outra janela do jogo antes de voltar.");
                         return;

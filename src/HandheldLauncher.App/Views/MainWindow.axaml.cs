@@ -244,7 +244,7 @@ public partial class MainWindow : Window
         };
 
         ThreadNames.RegisterCurrent("tela (thread principal)");
-        Closing += (_, _) => { DebugLog.Write("[STARTUP] Fechamento detectado."); StartShutdownWatchdog(); };
+        Closing += (_, _) => { DebugLog.Write("[STARTUP] Fechamento detectado."); _isShuttingDownForOverlay = true; StartShutdownWatchdog(); };
 
         Closed += (_, _) =>
         {
@@ -562,10 +562,12 @@ public partial class MainWindow : Window
     }
 
     private bool _overlayStartupQueued;
+    private bool _isShuttingDownForOverlay;
 
     private void CreateOverlayAtStartup(MainViewModel vm)
     {
         var createdHere = false;
+        if (_isShuttingDownForOverlay) return;
         try
         {
             if (_overlayWindow == null)
