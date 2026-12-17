@@ -74,12 +74,12 @@ public partial class SettingsWindow : Window, IGamepadKeyboardHost
     private int _contentIndex = 0;
     private AccountsWindow? _accountsWindow;
 
-    // 🟢 Construtor vazio mantido para compatibilidade
+    // Construtor vazio mantido para compatibilidade
     public SettingsWindow() : this(new SettingsViewModel())
     {
     }
 
-    // 🟢 Construtor novo que aceita o ViewModel (usado pelo MainWindow.Dialogs.cs)
+    // Construtor novo que aceita o ViewModel (usado pelo MainWindow.Dialogs.cs)
     public SettingsWindow(SettingsViewModel viewModel)
     {
         ViewModel = viewModel;

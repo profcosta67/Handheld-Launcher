@@ -69,7 +69,7 @@ public sealed class SteamAchievementsClient : ISteamAchievementsClient, IDisposa
             {
                 progress.TryGetValue(schema.ApiName, out var p);
 
-                // 🟢 CORREÇÃO AQUI: p pode ser null se o jogador não desbloqueou a conquista.
+                // p pode ser null se o jogador não desbloqueou a conquista.
                 // Sem isso, o p.Achieved lançava NullReferenceException e quebrava a tela.
                 var achieved = p?.Achieved ?? false;
                 var unlockedAt = (p is not null && p.Achieved && p.UnlockTimeUnix > 0)

@@ -541,6 +541,6 @@ internal static class ArtworkMisses
             System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FilePath)!);
             System.IO.File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(_known));
         }
-        catch { }
+        catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
     }
 }

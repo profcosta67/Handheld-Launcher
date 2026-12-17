@@ -129,7 +129,7 @@ public static class AppSettingsStore
         }
         catch (Exception ex)
         {
-            // 🟢 NOVO: Loga o erro para sabermos que a chave foi perdida
+            // Loga o erro para sabermos que a chave foi perdida
             LogError("Falha ao descriptografar a chave de API. O usuário do Windows pode ter mudado (Admin vs Normal).", ex);
             return null;
         }

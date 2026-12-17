@@ -88,7 +88,7 @@
 
       <StackPanel Grid.Row="0" VerticalAlignment="Center" Spacing="24" IsVisible="{Binding !IsFilterCloudActive}">
         
-        <!-- 🟢 LOGO / NOME: Height=100 + VerticalAlignment=Center mantém o conjunto centralizado -->
+        <!-- LOGO / NOME: Height=100 + VerticalAlignment=Center mantém o conjunto centralizado -->
         <Grid Height="100" IsVisible="{Binding SelectedTile, Converter={x:Static dataConv:ObjectConverters.IsNotNull}}">
           <Image Source="{Binding SelectedTile.LogoImagePath, Converter={StaticResource FileToBitmapConverter}}" Width="260" Height="60" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding SelectedTile.ShowCurrentLogo}" />
           <Border Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="{DynamicResource RadiusLarge}" Padding="20,8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="900" IsVisible="{Binding SelectedTile.ShowNameCaption}">
@@ -96,7 +96,7 @@
           </Border>
         </Grid>
 
-        <!-- 🟢 Height=500: cabe fácil na tela (mesmo em handhelds 800p), sem empurrar o logo pra fora -->
+        <!-- Height=500: cabe fácil na tela (mesmo em handhelds 800p), sem empurrar o logo pra fora -->
         <ScrollViewer x:Name="GameRowScrollViewer" Height="500" ClipToBounds="False" VerticalAlignment="Center" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" HorizontalContentAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
           <ScrollViewer.Transitions>
             <Transitions>

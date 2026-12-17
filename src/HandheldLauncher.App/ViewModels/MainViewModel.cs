@@ -33,7 +33,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private readonly DispatcherTimer _syncthingTimer;
    
     
-    // 🟢 Instância única do SteamStoreService
+    // Instância única do SteamStoreService
    private readonly SteamStoreService _steamStore;
     private readonly IgdbService _igdbService;
 
@@ -149,7 +149,7 @@ public sealed partial class MainViewModel : ViewModelBase
         PerformanceHud? hud = null,
         ISteamOwnedGamesClient? steamOwnedGames = null,
         ISteamAchievementsClient? steamAchievements = null,
-        HandheldLauncher.Services.Syncthing.SyncthingService? syncthingService = null) // 🟢 CORRIGIDO AQUI
+        HandheldLauncher.Services.Syncthing.SyncthingService? syncthingService = null)
     {
         _syncthingService = syncthingService;
         _library = library; _launcher = launcher; _artwork = artwork;
@@ -173,7 +173,7 @@ public sealed partial class MainViewModel : ViewModelBase
             _savedSettingsForIgdb.IgdbClientSecret ?? ""
         );
 
-        // 🟢 INICIALIZA O STEAM STORE COM AS CHAVES AQUI:
+        // INICIALIZA O STEAM STORE COM AS CHAVES AQUI:
         _steamStore = new SteamStoreService(_savedSettingsForIgdb.SteamWebApiKey, _savedSettingsForIgdb.SteamId64);
 
         _launcher.GameExited += OnGameExited;
@@ -518,7 +518,7 @@ public GameTileViewModel? SelectedTile
             {
                 _ = value.LoadDescriptionAsync();
                 value.RefreshEnergy(); // v0.31: o resumo do diário pode ter chegado depois
-                _ = value.LoadReviewAsync();   // 🟢 NOVO
+                _ = value.LoadReviewAsync();
             }
         }
     }
@@ -1300,20 +1300,20 @@ public bool CanOpenSelectedDetails => SelectedTile?.Game is { } game && HasGameD
             {
                 var entry = _library.BuildEntryForOwnedGame(owned);
                 if (!MatchesSubFilters(entry)) continue;
-                Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames)); // 🟢 Adicionado _steamOwnedGames
+                Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames));
             }
         }
         else if (_activeFilter == LibraryFilter.Cloud)
         {
             foreach (var entry in BuildCloudEntries())
-                Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames)); // 🟢 Adicionado _steamOwnedGames
+                Games.Add(new GameTileViewModel(entry, _steamStore, _igdbService, _steamOwnedGames));
         }
         else
         {
             foreach (var game in _library.Games)
             {
                 if (MatchesActiveFilter(game))
-                    Games.Add(new GameTileViewModel(game, _steamStore, _igdbService, _steamOwnedGames)); // 🟢 Adicionado _steamOwnedGames
+                    Games.Add(new GameTileViewModel(game, _steamStore, _igdbService, _steamOwnedGames));
             }
         }
 

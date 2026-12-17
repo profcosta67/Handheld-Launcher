@@ -373,7 +373,7 @@ public partial class QsPanel : UserControl
     private void RefreshHeaderFps()
     {
         double? fps = null;
-        try { fps = FpsProvider?.Invoke(); } catch { }
+        try { fps = FpsProvider?.Invoke(); } catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
         TxtHeaderFps.Text = fps is { } v && v > 0 ? $"{Math.Round(v):0}" : "";
         TxtHeaderFpsUnit.Text = fps is { } w && w > 0 ? "FPS" : "";
         RefreshSummary();

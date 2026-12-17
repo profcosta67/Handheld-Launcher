@@ -8,7 +8,6 @@ public interface ISteamGridDbClient
 {
     bool HasApiKey { get; }
 
-    // 🟢 NOVO MÉTODO AQUI
     void UpdateApiKey(string? apiKey);
 
     Task<SteamGridDbImage?> GetBestGridForSteamAppAsync(uint steamAppId, CancellationToken ct = default);

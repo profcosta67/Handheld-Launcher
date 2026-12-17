@@ -63,7 +63,7 @@ public static class ThemeManager
     _ => (FontModerna, 0),
 };
 
-    // 🟢 Fonte padrão para o Tema Cartoon
+    // Fonte padrão para o Tema Cartoon
     public static readonly (int Font, int Sound) CartoonDefaults = (FontFredoka2, 2); 
 
     public static readonly string[] FontSizeNames = ["Pequeno", "Médio", "Grande"];
@@ -141,7 +141,7 @@ public static class ThemeManager
         new("#E9EDF2", "#FFFFFF", "#DDE3EB", "#0F6CBD", "#9CC4E8", "#101820", "#4F5B6B", true),
         new("#000000", "#0D0D0D", "#1A1A1A", "#FFD400", "#8F7700", "#FFFFFF", "#C8C8C8", false, TileRadius: 6, BarRadius: 6),
         
-        // 🟢 PALETA CARTOON ESCURA (Roxo Nickelodeon + Laranja + Bordas Arredondadas)
+        // PALETA CARTOON ESCURA (Roxo Nickelodeon + Laranja + Bordas Arredondadas)
         new("#1A0B2E", "#2D1B4E", "#42286D", "#FF9800", "#E65100", "#FFFFFF", "#FFEB3B", false, TileRadius: 24, BarRadius: 24),
 
         // v0.25.2: CARTOON CLARO — "papel de desenho": creme, tinta roxa e o mesmo
@@ -169,7 +169,7 @@ public static class ThemeManager
         var palette = Palettes[Math.Clamp(themeIndex, 0, Palettes.Length - 1)];
         app.RequestedThemeVariant = palette.IsLight ? ThemeVariant.Light : ThemeVariant.Dark;
 
-        // 🟢 CORREÇÃO: Aplica/remove a classe "cartoon" em todas as janelas abertas
+        // Aplica/remove a classe "cartoon" em todas as janelas abertas
         try
         {
             var lifetime = app.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;

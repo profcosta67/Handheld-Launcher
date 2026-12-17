@@ -150,7 +150,7 @@ public partial class OverlayWindow
         // anterior rodar — não re-enumerar o controle com o painel aberto.
         CancelPendingControllerRestart("Quick Settings reaberto");
 
-        // 🟢 INTEGRAÇÃO HIDHIDE (B7): Esconde o controle apenas se o toggle estiver ligado
+        // INTEGRAÇÃO HIDHIDE (B7): Esconde o controle apenas se o toggle estiver ligado
         var overlaySettings = AppSettingsStore.Load();
         if (_gamePid > 0 && overlaySettings.IsolateControllerOnOverlay)
         {
@@ -406,7 +406,7 @@ public partial class OverlayWindow
              
         Hide();
 
-        // 🟢 INTEGRAÇÃO HIDHIDE (B7): Devolve o controle para o jogo
+        // INTEGRAÇÃO HIDHIDE (B7): Devolve o controle para o jogo
         if (_gamePid > 0 && AppSettingsStore.Load().IsolateControllerOnOverlay)
         {
             _hidHideService.RestoreControllerForProcess(_gamePid);
@@ -601,7 +601,7 @@ public partial class OverlayWindow
     /// <summary>Refresca o estado visível do painel novo a cada abertura.</summary>
     private void RefreshNewQsPanel()
     {
-        try { NewQsPanel.SetStyle(AppSettingsStore.Load().QsStyle); } catch { }
+        try { NewQsPanel.SetStyle(AppSettingsStore.Load().QsStyle); } catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
         NewQsPanel.SetBrightness((int)Math.Round(BrightnessSlider?.Value ?? 70));
         NewQsPanel.SetScreenInfo(TxtScreenInfo?.Text ?? "—");
         NewQsPanel.SetBattery(_viewModel.BatteryStatusText);

@@ -666,7 +666,7 @@ public sealed class GameDetailsViewModel : ViewModelBase
             var totalCount = result.Achievements.Count;
             var unlockedCount = result.Achievements.Count(a => a.Achieved);
 
-            // 🟢 AQUI: Usa o motivo do erro se a Steam recusar o acesso
+            // Usa o motivo do erro se a Steam recusar o acesso
             AchievementsStatusText = result.PlayerDataUnavailable
                 ? $"{totalCount} conquistas — {result.PlayerDataUnavailableReason}"
                 : $"{unlockedCount} de {totalCount} conquistadas";

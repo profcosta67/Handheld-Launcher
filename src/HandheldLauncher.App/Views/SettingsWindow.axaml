@@ -232,7 +232,7 @@
                   <ComboBoxItem Content="Fileira horizontal (rola pros lados)" />
                   <ComboBoxItem Content="Grade vertical (rola pra cima e pra baixo)" />
                 </ComboBox>
-                <!-- 🟢 AVISO DO TEMA CLEAN -->
+                <!-- AVISO DO TEMA CLEAN -->
                 <TextBlock Text="O tema Clean usa o carrossel (fileira) por padrão e ignora a grade vertical." 
                            IsVisible="{Binding IsCleanThemeActive}" 
                            Classes="subtle" FontSize="{DynamicResource TextCaption}" TextWrapping="Wrap" Margin="0,4,0,0"/>

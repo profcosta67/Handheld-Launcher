@@ -12,14 +12,14 @@ public sealed class GameTileViewModel : ViewModelBase
 {
     private readonly SteamStoreService _steamStore;
     private readonly IgdbService _igdb;
-    private readonly ISteamOwnedGamesClient? _steamOwnedGames; // 🟢 NOVO
+    private readonly ISteamOwnedGamesClient? _steamOwnedGames;
 
     public GameTileViewModel(GameEntry game, SteamStoreService steamStore, IgdbService igdb, ISteamOwnedGamesClient? steamOwnedGames = null) 
     { 
         Game = game; 
         _steamStore = steamStore;
         _igdb = igdb;
-        _steamOwnedGames = steamOwnedGames; // 🟢 NOVO
+        _steamOwnedGames = steamOwnedGames;
     }
 
     public GameEntry Game { get; }
@@ -89,7 +89,7 @@ public sealed class GameTileViewModel : ViewModelBase
     };
     public string InstallStatusLabel => Game.IsOwnedNotInstalled ? "NÃO INSTALADO" : "INSTALADO";
     
-    // 🟢 NOVO: Lógica de Tempo Jogado Total (Steam + Launcher)
+    // Lógica de Tempo Jogado Total (Steam + Launcher)
     private long _steamPlaytimeMinutes;
     public string PlaytimeLabel => GetTotalPlaytimeText();
     
@@ -102,7 +102,7 @@ public sealed class GameTileViewModel : ViewModelBase
 
     public string FavoriteLabel => Game.IsFavorite ? "★ Favorito" : "";
 
-    // 🟢 Ajustado para mostrar se tem tempo (Steam ou Local) OU se nunca foi jogado
+    // Ajustado para mostrar se tem tempo (Steam ou Local) OU se nunca foi jogado
     // v0.31: diário de sessões na barra do jogo (consumo/FPS da última sessão e recomendação energética).
     public string EnergyLastLabel => HandheldLauncher.App.Platform.GameEnergyCache.Get(Game.Id)?.LastSessionText ?? "";
     public bool HasEnergyLast => EnergyLastLabel.Length > 0;
@@ -281,7 +281,7 @@ public sealed class GameTileViewModel : ViewModelBase
         }
         catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
-        // 🟢 Carrega as conquistas e o tempo da Steam junto com a review
+        // Carrega as conquistas e o tempo da Steam junto com a review
         await LoadAchievementsAsync();
         await LoadSteamPlaytimeAsync();
     }
@@ -308,7 +308,7 @@ public sealed class GameTileViewModel : ViewModelBase
         catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
     }
 
-    // 🟢 NOVO: Busca o tempo jogado na Steam
+    // Busca o tempo jogado na Steam
     public async Task LoadSteamPlaytimeAsync()
     {
         if (_steamPlaytimeMinutes > 0 || _steamOwnedGames is null) return;

@@ -122,7 +122,7 @@
     <Setter Property="FontSize" Value="{DynamicResource FontSizeBase}" />
   </Style>
 
-  <!-- 🟢 INÍCIO DOS ESTILOS CARTOON (Bordas Grossas) -->
+  <!-- INÍCIO DOS ESTILOS CARTOON (Bordas Grossas) -->
   <Style Selector=".cartoon Button.pill, .cartoon Button.filterTab, .cartoon Button.switchAction">
     <Setter Property="BorderThickness" Value="3" />
     <Setter Property="BorderBrush" Value="Black" />
@@ -144,7 +144,7 @@
     <Setter Property="BorderThickness" Value="3" />
     <Setter Property="BorderBrush" Value="Black" />
   </Style>
-  <!-- 🟢 FIM DOS ESTILOS CARTOON -->
+  <!-- FIM DOS ESTILOS CARTOON -->
 
   <!-- Row tile -->
   <Style Selector="Border.gameTile">

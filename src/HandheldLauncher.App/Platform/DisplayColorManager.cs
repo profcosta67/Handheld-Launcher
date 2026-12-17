@@ -64,7 +64,7 @@ internal static class DisplayColorManager
 
         try
         {
-            // 🟢 Tenta carregar do backup primeiro (evita acumular filtros em caso de crash)
+            // Tenta carregar do backup primeiro (evita acumular filtros em caso de crash)
             if (File.Exists(BackupPath))
             {
                 var json = File.ReadAllText(BackupPath);
@@ -117,12 +117,12 @@ internal static class DisplayColorManager
                 _captured = true;
                 _currentMode = 0;
 
-                // 🟢 Salva o backup em disco
+                // Salva o backup em disco
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(BackupPath)!);
                     
-                    // 🟢 CORREÇÃO: extrai o valor nulo-verificado uma única vez
+                    // extrai o valor nulo-verificado uma única vez
                     var original = _original!.Value;
                     var backup = new RampBackup
                     {
@@ -265,7 +265,7 @@ internal static class DisplayColorManager
         var ramp = NewRamp();
         for (var i = 0; i < 256; i++)
         {
-            // 🟢 CORREÇÃO: Curva sRGB (Gamma 2.2) em vez de Linear.
+            // Curva sRGB (Gamma 2.2) em vez de Linear.
             // A curva linear deixa a tela com aspecto esbranquiçado/lavado.
             double x = i / 255.0;
             double y = Math.Pow(x, 2.2); 

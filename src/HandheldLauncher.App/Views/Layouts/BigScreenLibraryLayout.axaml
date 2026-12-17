@@ -110,7 +110,7 @@
       <layouts:CloudGridView x:Name="CloudGrid" Grid.Column="0" Grid.Row="1" Margin="0,12,0,0" IsVisible="{Binding IsFilterCloudActive}" />
 
       <Grid Grid.Column="0" Grid.Row="1" RowDefinitions="Auto,Auto,*" VerticalAlignment="Top" IsVisible="{Binding !IsFilterCloudActive}">
-        <!-- 🟢 MUDANÇA: altura 132→160 e vertical alinhado ao centro (logo/nome não gruda mais na grade) -->
+        <!-- altura 132→160 e vertical alinhado ao centro (logo/nome não gruda mais na grade) -->
         <Grid Grid.Row="0" Height="160" ColumnDefinitions="*,Auto,*" IsVisible="{Binding SelectedTile, Converter={x:Static dataConv:ObjectConverters.IsNotNull}}">
           <Image Grid.Column="1" Source="{Binding SelectedTile.LogoImagePath, Converter={StaticResource FileToBitmapConverter}}" Width="320" Height="76" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding SelectedTile.ShowCurrentLogo}" />
           <TextBlock Grid.Column="1" Text="{Binding SelectedTile.Title}" Foreground="{DynamicResource PanelTextBrush}" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsVisible="{Binding SelectedTile.ShowNameCaption}" />

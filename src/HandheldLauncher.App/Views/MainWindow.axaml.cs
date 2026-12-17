@@ -71,7 +71,7 @@ public partial class MainWindow : Window
     private const uint WmSysCommand = 0x0112;
     private const int ScMonitorPower = 0xF170;
 
-    // 🟢 Declarações únicas dos serviços
+    // Declarações únicas dos serviços
     private readonly IHidHideService _hidHideService;
     private readonly SyncthingService _syncthingService;
 
@@ -772,7 +772,7 @@ public partial class MainWindow : Window
                     HandheldLauncher.App.Platform.LinuxWindowActivator.RaiseWithRetry(
                         () => _overlayWindow.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero, () => _overlayWindow.IsVisible);
 
-                // 🟢 REMOVIDO: O bloco que forçava Activate() e SetForegroundWindow()
+                // O bloco que forçava Activate() e SetForegroundWindow()
                 // O WS_EX_NOACTIVATE dentro da OverlayWindow já garante que ela apareça por cima sem roubar o foco.
 
                 Dispatcher.UIThread.Post(() =>
@@ -917,7 +917,7 @@ public partial class MainWindow : Window
                             if (p.Id == me || p.SessionId == 0 || p.MainWindowHandle == IntPtr.Zero) continue;
                             if (p.MainModule?.FileName is { Length: > 0 } path) paths.Add((path, p.Id));
                         }
-                        catch { }
+                        catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
                     }
                 return HandheldLauncher.Core.Services.RunningGameMatcher.Match(games, paths);
             });

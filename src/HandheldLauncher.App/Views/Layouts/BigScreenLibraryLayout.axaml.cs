@@ -5,7 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using HandheldLauncher.App.ViewModels;
-using HandheldLauncher.App.Views;   // 🟢 ADICIONADO: pra achar ConnectivityPopupWindow
+using HandheldLauncher.App.Views; // pra achar ConnectivityPopupWindow
 
 namespace HandheldLauncher.App.Views.Layouts;
 

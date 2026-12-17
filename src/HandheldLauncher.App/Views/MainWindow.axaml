@@ -113,7 +113,7 @@
           <Border Background="{DynamicResource SurfaceRaisedBrush}" CornerRadius="{DynamicResource RadiusMedium}" Padding="14,6" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
 
-              <!-- 🟢 NOVO BOTÃO ÚNICO DA CENTRAL DE CONTROLE -->
+              <!-- Botão único da Central de Controle -->
               <Button Classes="pill" Click="OnControlCenterClick" ToolTip.Tip="Central de Controle (Y)" Padding="10,5">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                       <PathIcon Width="14" Height="14" Data="{StaticResource IconWifi}" VerticalAlignment="Center"/>

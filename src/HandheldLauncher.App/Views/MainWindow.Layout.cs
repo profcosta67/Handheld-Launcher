@@ -184,7 +184,7 @@ public partial class MainWindow : Window
             ? new FuncTemplate<Panel?>(() => new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top })
             : _horizontalPanelTemplate;
 
-        // 🟢 CRÍTICO: Disabled força o ScrollViewer a passar largura do viewport pro conteúdo.
+        // Disabled força o ScrollViewer a passar largura do viewport pro conteúdo.
         // Com Hidden, o WrapPanel recebe largura infinita e NUNCA quebra linha.
         scroll.HorizontalScrollBarVisibility = vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         scroll.VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
@@ -200,7 +200,7 @@ public partial class MainWindow : Window
 
         foreach (var container in items.GetRealizedContainers()) container.Margin = ContainerMargin();
 
-        // 🟢 NOVO: avisa o layout pra ajustar o container externo (WrapPanel Horizontal↔Vertical).
+        // avisa o layout pra ajustar o container externo (WrapPanel Horizontal↔Vertical).
         _libraryLayout.SetVertical(vertical);
     }
 

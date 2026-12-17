@@ -29,7 +29,7 @@ public sealed class ArtworkService : IArtworkService
             "HandheldLauncher", "artwork");
         Directory.CreateDirectory(_cacheDir);
 
-        // 🟢 OTIMIZAÇÃO: Roda em background para não travar a abertura do app!
+        // Roda em background para não travar a abertura do app!
         _ = Task.Run(() => 
         {
             if (_selfHealRan) return;

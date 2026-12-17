@@ -1,5 +1,11 @@
 # Roadmap do Handheld Launcher — da 0.25 à 1.0
 
+> **Atenção (17/12/2026): este arquivo é o plano original e está desatualizado nas versões 0.29 em diante.**
+> O roadmap vigente (0.32 em andamento; 0.33 página do jogo / TDP fixo aprendido / QS Blocos;
+> 0.34 trocador de upscaler; 0.35 backup e diagnóstico; 1.0) fica no projeto "Config Rog" do Claude,
+> documento `claude/roadmap-handheld-launcher.md`. O texto abaixo é mantido como histórico e como
+> descrição de objetivos e critérios de aceite.
+
 > Plano de produto atualizado em 16/11/2026 (reordenado: Windows primeiro, Linux
 > depois da 1.0; sobras do plano original de 04/11 incorporadas). Situação revista em
 > 22/11/2026 (ver "Onde estamos"). As versões abaixo são marcos

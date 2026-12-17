@@ -18,7 +18,7 @@ public class AppSettings
     // tela cheia exclusiva usa o RTSS, se estiver instalado. "launcher" = sempre o launcher.
     // "rtss" = como antes (só o RTSS).
     public string HudRenderer { get; set; } = "auto";
-      // 🟢 NOVO: Substitui o FreezeGameOnOverlay e o GameModeEnabled
+      // Substitui o FreezeGameOnOverlay e o GameModeEnabled
     public bool IsolateControllerOnOverlay { get; set; } = true;
 
     // 0.27 beta.72 (17/11): no Legion Go 2 o controle às vezes liga "mudo" (aparece no Windows,
@@ -46,10 +46,6 @@ public class AppSettings
     // como reserva caso o v2 se comporte mal em algum jogo.
     public string SmartTdpEngine { get; set; } = "v2";
 
-    // 22/11: com o Auto ligado, trava o FPS do jogo na meta pelo RTSS (perfil do executável do
-    // jogo; o valor que o jogo tinha antes é devolvido ao fechar). Sem quadros além da meta, a placa
-    // de vídeo não gasta à toa e o TDP desce mais. Desligado por padrão (decisão do usuário, 18/11).
-    public bool SmartTdpLimitFps { get; set; } = false;
 
     // 22/11: medição de FPS própria (eventos de quadro do Windows, como o PresentMon), usada pelo
     // TDP inteligente quando o RTSS não mede o jogo. Só fica ligada durante uma sessão do Auto.
@@ -109,7 +105,6 @@ public class AppSettings
     /// antigo de reserva). Ligado nas betas para validar no aparelho; settings.json desliga.
     /// </summary>
     public bool UsePrivilegedHelper { get; set; } = true;
-   public bool GameModeEnabled { get; set; } = true;
     public string RawgApiKey { get; set; } = string.Empty;
     public int Theme { get; set; } = 0;
     public int LayoutTheme { get; set; } = 0;
@@ -182,11 +177,6 @@ public class AppSettings
     // InputBlockService.BlockGamepadForGame / OverlayWindow.
     public bool FreezeGameOnOverlay { get; set; } = false;
 
-    // v0.16.4: o Quick Settings pega o foco enquanto está aberto, então o jogo
-    // para de receber os botões (a maioria dos jogos ignora o controle sem
-    // foco). Desligado por padrão: alguns jogos em tela cheia exclusiva
-    // minimizam ao perder o foco — testar jogo por jogo.
-    public bool FocusOverlayInGame { get; set; } = false;
 
     // TDP e outros
     public string TdpMode { get; set; } = "Normal";

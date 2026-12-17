@@ -77,7 +77,7 @@ public partial class OverlayWindow
             {
                 // Um limitador de FPS só: com o limite do TDP inteligente ligado, o Chill fica desligado.
                 if (string.Equals(v, "on", StringComparison.OrdinalIgnoreCase))
-                    try { if (FpsLimitStore.Shared.Effective(GameSessionInfo.RunningGameId) > 0) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS está ligado."); return false; } } catch { }
+                    try { if (FpsLimitStore.Shared.Effective(GameSessionInfo.RunningGameId) > 0) { DebugLog.Write("[RECEITA] Chill não ligado: o limite de FPS está ligado."); return false; } } catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
                 return WriteRecipeAmdFlag(AmdGraphics.Feature.Chill, v);
             }));
         }
@@ -286,7 +286,7 @@ public partial class OverlayWindow
         var (res, hz) = ReadDisplay();
         string? plan = null;
         if (OperatingSystem.IsWindows())
-            try { plan = PowerPlanService.GetAvailablePlans().FirstOrDefault(p => p.IsActive)?.Name; } catch { }
+            try { plan = PowerPlanService.GetAvailablePlans().FirstOrDefault(p => p.IsActive)?.Name; } catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
         var recipe = new GameRecipe
         {

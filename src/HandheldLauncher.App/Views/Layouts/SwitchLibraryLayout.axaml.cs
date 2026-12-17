@@ -19,7 +19,7 @@ public partial class SwitchLibraryLayout : UserControl, ILibraryLayout
     Image ILibraryLayout.HeroImage => HeroImage;
     Image ILibraryLayout.HeroBackImage => HeroBackImage;
 
-    // 🟢 MUDANÇA: Tema Clean é carrossel por natureza (ScaleTransform/Opacity por distância).
+    // Tema Clean é carrossel por natureza (ScaleTransform/Opacity por distância).
     // Em grade vertical, o zoom das capas fica errado e o scroll não faz sentido.
     // Bloqueado aqui — Clássico e BigScreen continuam aceitando grade vertical.
     bool ILibraryLayout.SupportsVerticalGrid => false;

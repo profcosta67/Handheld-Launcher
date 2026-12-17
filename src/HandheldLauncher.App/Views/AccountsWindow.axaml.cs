@@ -53,7 +53,7 @@ public partial class AccountsWindow : Window, IGamepadKeyboardHost
 
     private void OnGetRawgKeyClick(object? sender, RoutedEventArgs e) => OpenUrl("https://rawg.io/apidocs");
 
-    // 🟢 NOVO: IGDB (Twitch) — abre o console de dev onde se cria o Client ID/Secret
+    // IGDB (Twitch) — abre o console de dev onde se cria o Client ID/Secret
     private void OnGetIgdbKeyClick(object? sender, RoutedEventArgs e) => OpenUrl("https://dev.twitch.tv/console/apps");
 
     private void OpenUrl(string url)
@@ -78,7 +78,7 @@ public partial class AccountsWindow : Window, IGamepadKeyboardHost
 
     private void OnToggleRawgVisibilityClick(object? sender, RoutedEventArgs e) => ToggleMask(RawgKeyBox);
 
-    // 🟢 NOVO: toggles do IGDB (2 campos)
+    // toggles do IGDB (2 campos)
     private void OnToggleIgdbIdVisibilityClick(object? sender, RoutedEventArgs e) => ToggleMask(IgdbIdBox);
 
     private void OnToggleIgdbSecretVisibilityClick(object? sender, RoutedEventArgs e) => ToggleMask(IgdbSecretBox);

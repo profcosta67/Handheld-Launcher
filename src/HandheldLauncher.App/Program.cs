@@ -117,7 +117,7 @@ internal static class Program
             Environment.Exit(elevationExitCode);
         }
 
-        // 🟢 CORREÇÃO BUG 1: Se estamos reiniciando (layout picker), espera o
+        // Se estamos reiniciando (layout picker), espera o
         // processo antigo morrer ANTES de disputar o mutex. Sem isso, o novo
         // processo perde o mutex e sai, deixando o usuário sem launcher.
         // v0.16.4: relatório de crash local (erros não tratados → arquivo).

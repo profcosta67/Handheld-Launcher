@@ -102,7 +102,7 @@ public class SteamStoreService : ISteamAchievementsClient
         return result;
     }
 
-    // 🟢 DEBUG: Buscando a causa real do erro
+    // Buscando a causa real do erro
     public async Task<SteamAchievementsResult> GetAchievementsAsync(uint appId, CancellationToken cancellationToken = default)
     {
         if (!HasCredentials)
@@ -197,7 +197,7 @@ public class SteamStoreService : ISteamAchievementsClient
         {
             var url = $"https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?appid={appId}&key={key}&steamid={steamId}&l=portuguese";
             var json = await _http.GetStringAsync(url, ct);
-            System.Diagnostics.Debug.WriteLine($"[STEAM DEBUG] Resposta API Conquistas: {json}"); // 🟢 PRINT NO CONSOLE
+            System.Diagnostics.Debug.WriteLine($"[STEAM DEBUG] Resposta API Conquistas: {json}");
 
             using var doc = JsonDocument.Parse(json);
 
@@ -210,7 +210,7 @@ public class SteamStoreService : ISteamAchievementsClient
             if (playerStats.TryGetProperty("error", out var errorProp))
             {
                 var errorMsg = errorProp.GetString();
-                System.Diagnostics.Debug.WriteLine($"[STEAM DEBUG] ERRO DA STEAM: {errorMsg}"); // 🟢 AQUI ESTÁ O SEGREDO
+                System.Diagnostics.Debug.WriteLine($"[STEAM DEBUG] ERRO DA STEAM: {errorMsg}");
                 return null;
             }
 
@@ -245,7 +245,7 @@ public sealed class SteamReviewSummary { public int Percentage { get; init; } pu
 public sealed class SteamSchemaItem { public string? DisplayName { get; set; } public string? Description { get; set; } public string? IconUrl { get; set; } public string? IconGrayUrl { get; set; } }
 public sealed class SteamPlayerAchievement { public bool Achieved { get; set; } public long UnlockTime { get; set; } }
 
-// 🟢 Adicionando a propriedade de motivo no Resultado
+// Adicionando a propriedade de motivo no Resultado
 public sealed class SteamAchievementsResult
 {
     public IList<SteamAchievementInfo> Achievements { get; set; } = new List<SteamAchievementInfo>();

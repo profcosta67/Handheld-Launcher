@@ -21,10 +21,10 @@ public partial class AddGameWindow : Window, IGamepadKeyboardHost
         return true;
     }
 
-    // 🟢 Construtor padrão (Designer / chamadas sem parâmetro)
+    // Construtor padrão (Designer / chamadas sem parâmetro)
     public AddGameWindow() : this(isApplication: false) { }
 
-    // 🟢 Construtor com isApplication — restaurado pra MainWindow.Dialogs.cs voltar a compilar.
+    // Construtor com isApplication — restaurado pra MainWindow.Dialogs.cs voltar a compilar.
     public AddGameWindow(bool isApplication)
     {
         InitializeComponent();

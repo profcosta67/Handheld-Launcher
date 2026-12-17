@@ -54,7 +54,7 @@ public sealed class SettingsViewModel : ViewModelBase
     public bool HasSteamWebApiKey => !string.IsNullOrWhiteSpace(_steamWebApiKey);
     public string SteamWebApiStatusText => HasSteamWebApiKey ? "configurado ✓" : "não configurado";
 
-    // 🟢 IGDB (Twitch) — Client ID + Client Secret
+    // IGDB (Twitch) — Client ID + Client Secret
     private string _igdbClientId = "";
     public string IgdbClientId
     {
@@ -440,7 +440,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private bool _betaChannelOptIn;
     public bool BetaChannelOptIn { get => _betaChannelOptIn; set => SetField(ref _betaChannelOptIn, value); }
 
-    // 🟢 B7: Substitui o FreezeGameOnOverlay e o GameModeEnabled
+    // B7: Substitui o FreezeGameOnOverlay e o GameModeEnabled
     private bool _isolateControllerOnOverlay = true;
     public bool IsolateControllerOnOverlay { get => _isolateControllerOnOverlay; set => SetField(ref _isolateControllerOnOverlay, value); }
 
@@ -710,7 +710,7 @@ public sealed class SettingsViewModel : ViewModelBase
         SoundEffects = settings.SoundEffects;
         BetaChannelOptIn = settings.BetaChannelOptIn;
         
-        // 🟢 NOVO: Carrega o estado do isolamento
+        // Carrega o estado do isolamento
         IsolateControllerOnOverlay = settings.IsolateControllerOnOverlay;
         HidHideElevateOnDemand = settings.HidHideElevateOnDemand;
         FreezeGameOnOverlay = settings.FreezeGameOnOverlay;
@@ -922,7 +922,7 @@ public sealed class SettingsViewModel : ViewModelBase
         settings.AutoRestart = IsHandheldMode;
         settings.ModeChosen = true;
         
-        // 🟢 NOVO: Salva o estado do isolamento
+        // Salva o estado do isolamento
         settings.IsolateControllerOnOverlay = IsolateControllerOnOverlay;
         settings.HidHideElevateOnDemand = HidHideElevateOnDemand;
         settings.FreezeGameOnOverlay = FreezeGameOnOverlay;

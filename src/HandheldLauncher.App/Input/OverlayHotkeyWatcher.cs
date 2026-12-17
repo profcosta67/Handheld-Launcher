@@ -62,7 +62,7 @@ internal sealed class OverlayHotkeyWatcher : IDisposable
                         continue;
                     }
 
-                    // 🟢 Log de descoberta: só uma vez por conexão, sem floodar.
+                    // Log de descoberta: só uma vez por conexão, sem floodar.
                     if (!_wasSeen[slot])
                     {
                         _wasSeen[slot] = true;

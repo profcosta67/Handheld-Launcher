@@ -2,7 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;      // 🟢 ADICIONADO: pra resolver "Orientation" não existe
+using Avalonia.Layout; // pra resolver "Orientation" não existe
 using HandheldLauncher.App.ViewModels;
 
 namespace HandheldLauncher.App.Views.Layouts;

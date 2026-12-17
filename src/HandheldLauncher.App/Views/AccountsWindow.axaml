@@ -44,7 +44,7 @@
         </Grid>
         <Button Classes="pill" Content="Obter chave da RAWG (abre o site oficial)" Click="OnGetRawgKeyClick" HorizontalAlignment="Left" />
 
-        <!-- 🟢 NOVO: IGDB (Twitch) — 2 campos: Client ID + Client Secret -->
+        <!-- IGDB (Twitch) — 2 campos: Client ID + Client Secret -->
         <TextBlock Text="IGDB Client ID (Twitch — metadados de jogos fora da Steam)" Classes="subtle" Margin="0,16,0,0" />
         <Grid ColumnDefinitions="*,Auto">
           <TextBox x:Name="IgdbIdBox" Grid.Column="0" Text="{Binding IgdbClientId}" PasswordChar="•" Watermark="Cole aqui o Client ID do IGDB (dev.twitch.tv/console/apps)" />
