@@ -197,7 +197,27 @@ public sealed class SteamGridDbClient : ISteamGridDbClient, IDisposable
         try { Log?.Invoke(message); } catch { /* log nunca derruba a busca */ }
     }
 
+    // 0.32 (17/12): cada jogo pede 5 imagens (capa, herói, logo, larga, ícone) e cada pedido refazia a MESMA
+    // busca por nome (até 3 chamadas à API por tentativa). Guarda o resultado por título: achado fica
+    // por 1 hora; não achado/falha por 2 minutos (cobre as 5 imagens do mesmo jogo sem esconder um
+    // nome corrigido pelo usuário logo depois).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int? Id, DateTime At)> _searchCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan SearchHitTtl = TimeSpan.FromHours(1);
+    private static readonly TimeSpan SearchMissTtl = TimeSpan.FromMinutes(2);
+
     private async Task<int?> SearchGameId(string title, CancellationToken ct)
+    {
+        var key = title.Trim();
+        if (_searchCache.TryGetValue(key, out var cached)
+            && DateTime.UtcNow - cached.At < (cached.Id is null ? SearchMissTtl : SearchHitTtl))
+            return cached.Id;
+
+        var id = await SearchGameIdUncached(title, ct);
+        _searchCache[key] = (id, DateTime.UtcNow);
+        return id;
+    }
+
+    private async Task<int?> SearchGameIdUncached(string title, CancellationToken ct)
 {
     var normalizedTitle = title.Trim();
     var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

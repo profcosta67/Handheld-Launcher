@@ -265,7 +265,12 @@ public sealed partial class MainViewModel
                 Missing(g, g.IconImagePath, "icon");
 
             var installedPending = installed.Where(g => !HandheldLauncher.Core.Services.PinnedProgramsScanner.HasFixedArt(g)).Where(HasPendingWork).ToList();   // 0.31: arte fixa não busca nada
-            var ownedPending = ownedEntries.Where(HasPendingWork).ToList();
+            // 0.32 (17/12): jogo da conta não instalado não usa ícone e o SteamGridDB quase nunca tem — a lista de
+            // "52 pendentes" era só isso (capa, herói, logo e larga já estavam no cache). Só conta o resto.
+            bool HasPendingWorkOwned(GameEntry g) =>
+                Missing(g, g.GridImagePath, "grid") || Missing(g, g.HeroImagePath, "hero") ||
+                Missing(g, g.LogoImagePath, "logo") || Missing(g, g.WideGridImagePath, "widegrid");
+            var ownedPending = ownedEntries.Where(HasPendingWorkOwned).ToList();
 
             var total = installedPending.Count + ownedPending.Count;
             if (total == 0)
@@ -345,8 +350,6 @@ public sealed partial class MainViewModel
                         if (NeedsDownload(game.LogoImagePath) && !_failedAssets.Contains($"{game.Id}_logo")) { anyWork = true; if (await _artwork.FetchLogoAsync(game, ct)) ok++; else _failedAssets.Add($"{game.Id}_logo"); }
                         if (ct.IsCancellationRequested) break;
                         if (NeedsDownload(game.WideGridImagePath) && !_failedAssets.Contains($"{game.Id}_widegrid")) { anyWork = true; if (await _artwork.FetchWideGridAsync(game, ct)) ok++; else _failedAssets.Add($"{game.Id}_widegrid"); }
-                        if (ct.IsCancellationRequested) break;
-                        if (NeedsDownload(game.IconImagePath) && !_failedAssets.Contains($"{game.Id}_icon")) { anyWork = true; if (await _artwork.FetchIconAsync(game, ct)) ok++; else _failedAssets.Add($"{game.Id}_icon"); }
                     }
                     catch (OperationCanceledException) { DebugLog.Write("[SGDB] Cancelado (exceção fase 2)."); break; }
                     catch (Exception ex) { DebugLog.Write($"[SGDB] '{game.Title}' owned EXCEPTION: {ex.Message}"); }
@@ -394,6 +397,7 @@ public sealed partial class MainViewModel
         var sw = System.Diagnostics.Stopwatch.StartNew();
         int downloaded = 0, total = 0;
         DebugLog.Write($"[SGDB] === Owned-not-installed iniciado ({OwnedNotInstalledGames.Count} jogos) ===");
+        var misses = new HashSet<string>(ArtworkMisses.LoadActive());
 
         try
         {
@@ -407,15 +411,15 @@ public sealed partial class MainViewModel
                 bool anyWork = false;
                 try
                 {
-                    if (NeedsDownload(entry.GridImagePath)) { anyWork = true; if (await _artwork.FetchGridAsync(entry, ct)) downloaded++; }
+                    // 0.32 (17/12): sem ícone (não instalado não usa) e o que o SteamGridDB não tem fica anotado por 3 dias
+                    // (antes cada abertura da aba refazia a busca de todos os jogos).
+                    if (NeedsDownload(entry.GridImagePath) && !misses.Contains($"{entry.Id}_grid")) { anyWork = true; if (await _artwork.FetchGridAsync(entry, ct)) downloaded++; else misses.Add($"{entry.Id}_grid"); }
                     if (ct.IsCancellationRequested) break;
-                    if (NeedsDownload(entry.HeroImagePath)) { anyWork = true; if (await _artwork.FetchHeroAsync(entry, ct)) downloaded++; }
+                    if (NeedsDownload(entry.HeroImagePath) && !misses.Contains($"{entry.Id}_hero")) { anyWork = true; if (await _artwork.FetchHeroAsync(entry, ct)) downloaded++; else misses.Add($"{entry.Id}_hero"); }
                     if (ct.IsCancellationRequested) break;
-                    if (NeedsDownload(entry.LogoImagePath)) { anyWork = true; if (await _artwork.FetchLogoAsync(entry, ct)) downloaded++; }
+                    if (NeedsDownload(entry.LogoImagePath) && !misses.Contains($"{entry.Id}_logo")) { anyWork = true; if (await _artwork.FetchLogoAsync(entry, ct)) downloaded++; else misses.Add($"{entry.Id}_logo"); }
                     if (ct.IsCancellationRequested) break;
-                    if (NeedsDownload(entry.WideGridImagePath)) { anyWork = true; if (await _artwork.FetchWideGridAsync(entry, ct)) downloaded++; }
-                    if (ct.IsCancellationRequested) break;
-                    if (NeedsDownload(entry.IconImagePath)) { anyWork = true; if (await _artwork.FetchIconAsync(entry, ct)) downloaded++; }
+                    if (NeedsDownload(entry.WideGridImagePath) && !misses.Contains($"{entry.Id}_widegrid")) { anyWork = true; if (await _artwork.FetchWideGridAsync(entry, ct)) downloaded++; else misses.Add($"{entry.Id}_widegrid"); }
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex) { DebugLog.Write($"[SGDB] '{entry.Title}' owned EXCEPTION: {ex.Message}"); }
@@ -424,6 +428,7 @@ public sealed partial class MainViewModel
             }
 
             DebugLog.Write($"[SGDB] === Owned concluído em {sw.Elapsed.TotalSeconds:F1}s (total={total}, baixados={downloaded}) ===");
+            ArtworkMisses.Save(misses);
             if (_activeFilter == LibraryFilter.NotInstalled) RebuildGamesFromLibrary();
         }
         catch (Exception ex)
