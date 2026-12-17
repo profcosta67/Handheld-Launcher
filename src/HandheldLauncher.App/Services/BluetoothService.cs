@@ -9,6 +9,7 @@ using HandheldLauncher.App.Platform;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Devices.Enumeration;
+using Windows.Foundation;
 
 namespace HandheldLauncher.Services;
 
@@ -89,11 +90,12 @@ public class BluetoothService
         lock (classic) classicNamed = classic.Values.Where(i => !string.IsNullOrWhiteSpace(i.Name)).ToArray();
         lock (lowEnergy) lowEnergyNamed = lowEnergy.Values.Where(i => !string.IsNullOrWhiteSpace(i.Name)).ToArray();
 
-        var classicDevices = await Task.WhenAll(classicNamed.Select(i => ToDeviceAsync(i, lowEnergy: false)));
-        result.AddRange(classicDevices);
+        var classicTasks = classicNamed.Select(i => ToDeviceAsync(i, lowEnergy: false)).ToArray();
+        var lowEnergyTasks = lowEnergyNamed.Select(i => ToDeviceAsync(i, lowEnergy: true)).ToArray();
+        await Task.WhenAll(classicTasks.Concat(lowEnergyTasks));
+        result.AddRange(classicTasks.Select(t => t.Result));
 
-        var lowEnergyDevices = await Task.WhenAll(lowEnergyNamed.Select(i => ToDeviceAsync(i, lowEnergy: true)));
-        foreach (var device in lowEnergyDevices)
+        foreach (var device in lowEnergyTasks.Select(t => t.Result))
         {
             // O mesmo aparelho pode vir nas duas fontes: fica uma entrada só.
             if (!result.Any(d => d.Address != 0 && d.Address == device.Address))
@@ -130,6 +132,7 @@ public class BluetoothService
             existing.IsPaired |= device.IsPaired;
             existing.Device ??= device.Device;
             existing.LeDevice ??= device.LeDevice;
+            existing.Info ??= device.Info;
             existing.IsLowEnergy |= device.IsLowEnergy;
             if (existing.Address == 0 && device.Address != 0) existing.Address = device.Address;
         }
@@ -174,11 +177,26 @@ public class BluetoothService
                 lock (sink) sink[info.Id] = info;
             }
 
+            // Nome e "pareado" de AEP costumam chegar depois, no Updated.
+            void OnUpdated(DeviceWatcher _, DeviceInformationUpdate upd)
+            {
+                lock (sink) { if (sink.TryGetValue(upd.Id, out var known)) known.Update(upd); }
+            }
+
             watcher.Added += OnAdded;
-            watcher.Start();
-            await Task.Delay(window);
-            watcher.Stop();
-            watcher.Added -= OnAdded;
+            watcher.Updated += OnUpdated;
+            try
+            {
+                watcher.Start();
+                await Task.Delay(window);
+                if (watcher.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
+                    watcher.Stop();
+            }
+            finally
+            {
+                watcher.Added -= OnAdded;
+                watcher.Updated -= OnUpdated;
+            }
         }
         catch (Exception ex)
         {
@@ -225,6 +243,15 @@ public class BluetoothService
         return info.Pairing?.IsPaired == true;
     }
 
+    // Abrir o aparelho pode demorar para quem está fora de alcance: no máximo 3 s por aparelho.
+    private static async Task<T?> WithTimeout<T>(IAsyncOperation<T> op) where T : class
+    {
+        var task = op.AsTask();
+        var done = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(3)));
+        if (done != task) { try { op.Cancel(); } catch { } return null; }
+        return await task;
+    }
+
     private static async Task<BtDevice> ToDeviceAsync(DeviceInformation info, bool lowEnergy)
     {
         var device = new BtDevice
@@ -246,7 +273,7 @@ public class BluetoothService
         {
             if (lowEnergy)
             {
-                var le = await BluetoothLEDevice.FromIdAsync(info.Id);
+                var le = await WithTimeout(BluetoothLEDevice.FromIdAsync(info.Id));
                 if (le is not null)
                 {
                     device.LeDevice = le;
@@ -256,7 +283,7 @@ public class BluetoothService
             }
             else
             {
-                var bt = await BluetoothDevice.FromIdAsync(info.Id);
+                var bt = await WithTimeout(BluetoothDevice.FromIdAsync(info.Id));
                 if (bt is not null)
                 {
                     device.Device = bt;

@@ -379,6 +379,7 @@ public partial class MainWindow : Window
             {
                 if (e.Property != WindowStateProperty || !_restoreFullScreenFromTaskbar) return;
                 var now = e.GetNewValue<WindowState>();
+                if (now == WindowState.FullScreen) { _restoreFullScreenFromTaskbar = false; return; }   // já voltou em tela cheia
                 if (e.GetOldValue<WindowState>() == WindowState.Minimized && now is WindowState.Normal or WindowState.Maximized)
                 {
                     _restoreFullScreenFromTaskbar = false;
