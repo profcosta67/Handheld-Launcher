@@ -20,6 +20,7 @@ public class BtDevice
     public bool IsLowEnergy { get; set; }
     public ulong Address { get; set; }
 
+    public DeviceInformation? Info { get; set; }
     public BluetoothDevice? Device { get; set; }
     public BluetoothLEDevice? LeDevice { get; set; }
 
@@ -41,6 +42,18 @@ public class BluetoothService
     // false para aparelhos já conhecidos (HAVIT, Xbox) — a lista mostrava todos
     // como "Novo" e o A tentava emparelhar de novo em vez de conectar.
     private static readonly string[] AepProperties = { "System.Devices.Aep.IsPaired" };
+
+    // 0.32 (17/12): a varredura de aparelhos NOVOS usava GetDeviceSelectorFromPairingState(false) com um
+    // watcher de "AssociationEndpoint": esse seletor é de interface de dispositivo (só lista o que o Windows já
+    // conhece), então fone/caixa de Bluetooth clássico nunca visto não aparecia (só BLE, via anúncios). A
+    // descoberta de verdade usa o seletor de AEP por protocolo (o mesmo da tela de "Adicionar dispositivo").
+    private const string ClassicAepSelector = "(System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\")";
+    private const string LeAepSelector = "(System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\")";
+    private static readonly string[] DiscoveryProperties =
+    {
+        "System.Devices.Aep.IsPaired", "System.Devices.Aep.CanPair", "System.Devices.Aep.IsConnected",
+        "System.Devices.Aep.DeviceAddress",
+    };
 
     /// <summary>
     /// Conhecidos (pareados) + descobertos durante <paramref name="discovery"/>.
@@ -64,19 +77,24 @@ public class BluetoothService
         if (window > TimeSpan.Zero)
         {
             await Task.WhenAll(
-                WatchAsync(BluetoothDevice.GetDeviceSelectorFromPairingState(false), window, classic),
-                WatchAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(false), window, lowEnergy),
+                WatchAsync(ClassicAepSelector, window, classic),
+                WatchAsync(LeAepSelector, window, lowEnergy),
                 WatchAdvertisementsAsync(window, advertised));
         }
 
         var result = new List<BtDevice>();
 
-        foreach (var info in classic.Values)
-            result.Add(await ToDeviceAsync(info, lowEnergy: false));
+        // Sem nome não há o que mostrar (e abrir cada um custa segundos): só os nomeados, em paralelo.
+        DeviceInformation[] classicNamed, lowEnergyNamed;
+        lock (classic) classicNamed = classic.Values.Where(i => !string.IsNullOrWhiteSpace(i.Name)).ToArray();
+        lock (lowEnergy) lowEnergyNamed = lowEnergy.Values.Where(i => !string.IsNullOrWhiteSpace(i.Name)).ToArray();
 
-        foreach (var info in lowEnergy.Values)
+        var classicDevices = await Task.WhenAll(classicNamed.Select(i => ToDeviceAsync(i, lowEnergy: false)));
+        result.AddRange(classicDevices);
+
+        var lowEnergyDevices = await Task.WhenAll(lowEnergyNamed.Select(i => ToDeviceAsync(i, lowEnergy: true)));
+        foreach (var device in lowEnergyDevices)
         {
-            var device = await ToDeviceAsync(info, lowEnergy: true);
             // O mesmo aparelho pode vir nas duas fontes: fica uma entrada só.
             if (!result.Any(d => d.Address != 0 && d.Address == device.Address))
                 result.Add(device);
@@ -150,7 +168,7 @@ public class BluetoothService
     {
         try
         {
-            var watcher = DeviceInformation.CreateWatcher(selector, AepProperties, DeviceInformationKind.AssociationEndpoint);
+            var watcher = DeviceInformation.CreateWatcher(selector, DiscoveryProperties, DeviceInformationKind.AssociationEndpoint);
             void OnAdded(DeviceWatcher _, DeviceInformation info)
             {
                 lock (sink) sink[info.Id] = info;
@@ -214,7 +232,15 @@ public class BluetoothService
             Name = info.Name ?? string.Empty,
             IsLowEnergy = lowEnergy,
             IsPaired = IsPaired(info),
+            Info = info,
         };
+        // Endereço do próprio AEP (vem na descoberta) — vale mesmo se abrir o aparelho falhar.
+        if (info.Properties.TryGetValue("System.Devices.Aep.DeviceAddress", out var addrValue)
+            && addrValue is string addrText
+            && ulong.TryParse(addrText.Replace(":", "").Replace("-", ""), System.Globalization.NumberStyles.HexNumber, null, out var parsedAddr))
+        {
+            device.Address = parsedAddr;
+        }
 
         try
         {
@@ -280,7 +306,7 @@ public class BluetoothService
 
         try
         {
-            var pairing = device.LeDevice?.DeviceInformation.Pairing ?? device.Device?.DeviceInformation.Pairing;
+            var pairing = device.LeDevice?.DeviceInformation.Pairing ?? device.Device?.DeviceInformation.Pairing ?? device.Info?.Pairing;
             if (pairing is null || !pairing.CanPair) return false;
 
             var result = await pairing.PairAsync();

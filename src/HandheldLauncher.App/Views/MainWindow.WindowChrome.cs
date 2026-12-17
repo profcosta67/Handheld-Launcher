@@ -355,22 +355,39 @@ public partial class MainWindow : Window
     private bool _restoreFullScreenFromTaskbar;
     private bool _taskbarRestoreHooked;
 
+    // 0.32 (17/12, beta.115): no modo handheld (KioskMode, o padrão) o launcher É uma janela em tela cheia.
+    // Antes só voltava em tela cheia se estivesse em FullScreen no instante de minimizar; mas ao voltar pela
+    // barra de tarefas o Windows devolve a janela "Maximizada"/"Normal", e daí o próximo minimizar já
+    // não achava que era tela cheia — o launcher ficava em janela para sempre (print do Marcelo).
+    private static bool WantsFullScreen()
+    {
+        try { return AppSettingsStore.Load().KioskMode; }
+        catch { return false; }
+    }
+
     /// <summary>Minimiza para a barra de tarefas; ao voltar pela barra, volta em tela cheia se estava.</summary>
     private void MinimizeToTaskbar()
     {
         ShowInTaskbar = true;
-        _restoreFullScreenFromTaskbar = WindowState == WindowState.FullScreen;
-        _fullScreenBeforeTray = WindowState == WindowState.FullScreen;   // 0.32 (17/12): a volta pela barra também confere
+        var wantFull = WindowState == WindowState.FullScreen || WantsFullScreen();
+        _restoreFullScreenFromTaskbar = wantFull;
+        _fullScreenBeforeTray = wantFull;   // 0.32 (17/12): a volta pela barra também confere
         if (!_taskbarRestoreHooked)
         {
             _taskbarRestoreHooked = true;
             PropertyChanged += (_, e) =>
             {
                 if (e.Property != WindowStateProperty || !_restoreFullScreenFromTaskbar) return;
-                if (e.GetNewValue<WindowState>() == WindowState.Normal && e.GetOldValue<WindowState>() == WindowState.Minimized)
+                var now = e.GetNewValue<WindowState>();
+                if (e.GetOldValue<WindowState>() == WindowState.Minimized && now is WindowState.Normal or WindowState.Maximized)
                 {
                     _restoreFullScreenFromTaskbar = false;
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() => WindowState = WindowState.FullScreen);
+                    DebugLog.Write($"[RESTORE] Voltou da barra de tarefas como {now} — reaplicando tela cheia.");
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        WindowState = WindowState.FullScreen;
+                        Avalonia.Threading.DispatcherTimer.RunOnce(EnsureFullScreenAfterRestore, TimeSpan.FromMilliseconds(400));
+                    });
                 }
             };
         }
@@ -385,7 +402,7 @@ public partial class MainWindow : Window
 
     private void MinimizeToTray()
     {
-        _fullScreenBeforeTray = WindowState == WindowState.FullScreen;
+        _fullScreenBeforeTray = WindowState == WindowState.FullScreen || WantsFullScreen();
         _restoreFullScreenFromTaskbar = false;   // não deixa dois "volta para tela cheia" brigando
         if (OperatingSystem.IsWindows())
         {

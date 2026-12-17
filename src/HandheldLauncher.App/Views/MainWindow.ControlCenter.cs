@@ -440,7 +440,7 @@ public partial class MainWindow : Window
             {
                 // Descoberta ativa só ao abrir/atualizar: varrer o rádio a cada
                 // 8 s deixaria o Bluetooth lento e gastaria bateria.
-                var window = discoverBluetooth ? TimeSpan.FromSeconds(6) : TimeSpan.Zero;
+                var window = discoverBluetooth ? TimeSpan.FromSeconds(10) : TimeSpan.Zero;   // 0.32: o scan clássico leva ~10 s
                 btList.ItemsSource = await _btService.GetDevicesAsync(window);
                 ShowListCardIfAny("BluetoothListCard", btList.ItemsSource);
             }
