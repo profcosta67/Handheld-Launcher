@@ -360,6 +360,7 @@ public partial class MainWindow : Window
     {
         ShowInTaskbar = true;
         _restoreFullScreenFromTaskbar = WindowState == WindowState.FullScreen;
+        _fullScreenBeforeTray = WindowState == WindowState.FullScreen;   // 0.32 (17/12): a volta pela barra também confere
         if (!_taskbarRestoreHooked)
         {
             _taskbarRestoreHooked = true;
@@ -414,16 +415,33 @@ public partial class MainWindow : Window
         catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
 
+    private bool? NativeEnabled()
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return null;
+            var h = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            return h == IntPtr.Zero ? null : IsWindowEnabledNative(h);
+        }
+        catch { return null; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "IsWindowEnabled")]
+    private static extern bool IsWindowEnabledNative(IntPtr hWnd);
+
     public void QuitFromTray() { WatchdogGate.MarkDeliberateQuit(); Close(); }
 
     public void RestoreFromTray()
     {
         try
         {
-            DebugLog.Write("[RESTORE] RestoreFromTray chamado.");
+            var wantFull = _fullScreenBeforeTray || _restoreFullScreenFromTaskbar;
+            DebugLog.Write($"[RESTORE] RestoreFromTray chamado (estado={WindowState}, topmost={Topmost}, estava em tela cheia={wantFull}, diálogo aberto={_activeDialog?.GetType().Name ?? "nenhum"}, janela habilitada={NativeEnabled()}).");
             Show();
             if (OperatingSystem.IsLinux()) { var xid = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero; Avalonia.Threading.Dispatcher.UIThread.Post(() => HandheldLauncher.App.Platform.LinuxWindowActivator.Raise(xid, above: false), Avalonia.Threading.DispatcherPriority.Background); }
-            if (WindowState == WindowState.Minimized) WindowState = Topmost ? WindowState.FullScreen : WindowState.Normal;
+            // 0.32 (17/12): minimizado pela barra de tarefas e reaberto pelo ícone, voltava em janela pequena
+            // (o Topmost já estava desligado) — e por cima de tudo, pelo SetWindowPos abaixo. Volta como estava.
+            if (WindowState == WindowState.Minimized) WindowState = Topmost || wantFull ? WindowState.FullScreen : WindowState.Normal;
             else if (Topmost) WindowState = WindowState.FullScreen;
             Activate();
 
@@ -435,7 +453,7 @@ public partial class MainWindow : Window
             }
             catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
 
-            if (_fullScreenBeforeTray)
+            if (wantFull)
             {
                 _fullScreenBeforeTray = false;
                 Avalonia.Threading.DispatcherTimer.RunOnce(EnsureFullScreenAfterRestore, TimeSpan.FromMilliseconds(400));
