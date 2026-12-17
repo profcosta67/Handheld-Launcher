@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using HandheldLauncher.App.Diagnostics;
@@ -46,6 +47,12 @@ public sealed class SyncthingService : IDisposable
         if (IsRunning) return true;
         if (string.IsNullOrEmpty(_syncthingPath)) return false;
 
+        // 0.32 (17/12): se o launcher foi fechado à força, o Syncthing da sessão anterior sobrava rodando
+        // (e a nova abertura dava "Failed to acquire lock", além de segurar arquivos da pasta do launcher
+        // durante atualizações). Se for o NOSSO executável, adota o processo em vez de tentar subir outro;
+        // o desligamento normal passa a encerrá-lo como se tivesse sido iniciado por esta sessão.
+        if (TryAdoptOrphan()) return true;
+
         try
         {
             var startInfo = new ProcessStartInfo
@@ -61,6 +68,7 @@ public sealed class SyncthingService : IDisposable
             _syncthingProcess = Process.Start(startInfo);
             if (_syncthingProcess != null)
             {
+                ChildProcessJob.TryAdd(_syncthingProcess);   // se o launcher morrer de qualquer jeito, o Syncthing morre junto
                 // 24/11 (relato: "salvando as modificações" na tela roxa e não saía): a saída do
                 // Syncthing era redirecionada e nunca lida. Quando o buffer do Windows enche — e
                 // criar/compartilhar uma pasta gera bastante log —, o Syncthing trava esperando
@@ -139,6 +147,32 @@ public sealed class SyncthingService : IDisposable
         DebugLog.Write($"[Syncthing] {line.Trim()}");
     }
 
+    private bool TryAdoptOrphan()
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(_syncthingPath)) return false;
+        try
+        {
+            var ours = Path.GetFullPath(_syncthingPath);
+            foreach (var p in Process.GetProcessesByName("syncthing"))
+            {
+                try
+                {
+                    var path = p.MainModule?.FileName;
+                    if (path is not null && string.Equals(Path.GetFullPath(path), ours, StringComparison.OrdinalIgnoreCase) && !p.HasExited)
+                    {
+                        _syncthingProcess = p;
+                        ChildProcessJob.TryAdd(p);
+                        DebugLog.Write($"[Syncthing] Processo da sessão anterior ainda rodando (pid {p.Id}) — adotado em vez de iniciar outro.");
+                        return true;
+                    }
+                }
+                catch (Exception ex) { DebugLog.Swallowed(ex); p.Dispose(); }
+            }
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+        return false;
+    }
+
     public void Stop()
     {
         if (_syncthingProcess == null) return;
@@ -197,5 +231,103 @@ public sealed class SyncthingService : IDisposable
             "/usr/local/bin/syncthing"
         };
         return linuxCandidates.FirstOrDefault(File.Exists);
+    }
+}
+
+/// <summary>
+/// 0.32 (17/12): "job" do Windows com a regra "ao fechar o job, mata tudo dentro". O launcher guarda o job até
+/// morrer; se ele for encerrado à força (vigia de 12 s, Gerenciador de Tarefas, queda), o Windows encerra o
+/// Syncthing junto — sem processo órfão e sem arquivo da pasta do launcher preso na atualização.
+/// Só Windows; qualquer falha é ignorada (o comportamento antigo continua valendo).
+/// </summary>
+internal static class ChildProcessJob
+{
+    private static IntPtr _job;
+    private static bool _failed;
+    private static readonly object Gate = new();
+
+    private const int JobObjectExtendedLimitInformation = 9;
+    private const uint JobObjectLimitKillOnJobClose = 0x2000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobBasicLimitInformation
+    {
+        public long PerProcessUserTimeLimit;
+        public long PerJobUserTimeLimit;
+        public uint LimitFlags;
+        public UIntPtr MinimumWorkingSetSize;
+        public UIntPtr MaximumWorkingSetSize;
+        public uint ActiveProcessLimit;
+        public UIntPtr Affinity;
+        public uint PriorityClass;
+        public uint SchedulingClass;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoCounters
+    {
+        public ulong ReadOperationCount;
+        public ulong WriteOperationCount;
+        public ulong OtherOperationCount;
+        public ulong ReadTransferCount;
+        public ulong WriteTransferCount;
+        public ulong OtherTransferCount;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JobExtendedLimitInformation
+    {
+        public JobBasicLimitInformation BasicLimitInformation;
+        public IoCounters IoInfo;
+        public UIntPtr ProcessMemoryLimit;
+        public UIntPtr JobMemoryLimit;
+        public UIntPtr PeakProcessMemoryUsed;
+        public UIntPtr PeakJobMemoryUsed;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+    public static void TryAdd(Process process)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            lock (Gate)
+            {
+                if (_failed) return;
+                if (_job == IntPtr.Zero)
+                {
+                    _job = CreateJobObject(IntPtr.Zero, null);
+                    if (_job == IntPtr.Zero) { _failed = true; return; }
+
+                    var info = new JobExtendedLimitInformation();
+                    info.BasicLimitInformation.LimitFlags = JobObjectLimitKillOnJobClose;
+                    var size = Marshal.SizeOf<JobExtendedLimitInformation>();
+                    var ptr = Marshal.AllocHGlobal(size);
+                    try
+                    {
+                        Marshal.StructureToPtr(info, ptr, false);
+                        if (!SetInformationJobObject(_job, JobObjectExtendedLimitInformation, ptr, (uint)size))
+                        {
+                            DebugLog.Write($"[Syncthing] Job do Windows não configurado (erro {Marshal.GetLastWin32Error()}) — segue sem ele.");
+                            _failed = true;
+                            return;
+                        }
+                    }
+                    finally { Marshal.FreeHGlobal(ptr); }
+                }
+
+                if (!AssignProcessToJobObject(_job, process.Handle))
+                    DebugLog.Write($"[Syncthing] Não foi possível ligar o processo ao job (erro {Marshal.GetLastWin32Error()}) — segue sem ele.");
+            }
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
     }
 }

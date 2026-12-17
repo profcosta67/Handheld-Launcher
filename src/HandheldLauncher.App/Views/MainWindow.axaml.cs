@@ -263,6 +263,7 @@ public partial class MainWindow : Window
             
             UnregisterRestoreHotkeyIfNeeded();
             ShutdownStep("janela principal liberada");
+            ScheduleShutdownSafetyNet();
         };
 
         DataContextChanged += OnDataContextChanged;
@@ -449,6 +450,35 @@ public partial class MainWindow : Window
             DebugLog.Write($"[ENCERRAMENTO] '{step}' não respondeu em {ms} ms — seguindo sem esperar.");
     }
 
+    /// <summary>
+    /// 0.32 (17/12, log do usuário): depois de "leitores do controle e ajudante: ok" o encerramento parou — a
+    /// saída do aplicativo (Exit) nunca chegou e o processo ficou 12 s vivo até o vigia matar. Se, 2 s depois
+    /// de a janela principal fechar, o aplicativo ainda estiver de pé (outra janela aberta que segura o
+    /// desligamento, por exemplo), anota quais janelas sobraram e pede o desligamento normal. Se a thread da
+    /// tela estiver travada o timer não dispara — e o vigia de 12 s continua valendo.
+    /// </summary>
+    private static void ScheduleShutdownSafetyNet()
+    {
+        try
+        {
+            if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime lifetime) return;
+            var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                try
+                {
+                    var left = lifetime.Windows.Select(w => $"{w.GetType().Name}(visível={w.IsVisible})").ToList();
+                    DebugLog.Write($"[ENCERRAMENTO] 2 s depois de fechar a janela principal o aplicativo ainda está de pé. Janelas abertas: {(left.Count == 0 ? "nenhuma" : string.Join(", ", left))}. Pedindo o desligamento.");
+                    lifetime.Shutdown();
+                }
+                catch (Exception ex) { DebugLog.Swallowed(ex); }
+            };
+            timer.Start();
+        }
+        catch (Exception ex) { DebugLog.Swallowed(ex); }
+    }
+
     private void StartShutdownWatchdog()
     {
         if (Interlocked.Exchange(ref _shutdownWatchdogStarted, 1) == 1) return;
@@ -459,6 +489,13 @@ public partial class MainWindow : Window
             try
             {
                 DebugLog.Write($"[ENCERRAMENTO] Travou por 12 s (última etapa: {_shutdownStep}) — saindo à força para não prender a próxima abertura.");
+                // diagnóstico: a thread da tela ainda responde? (se sim, a parada é de lógica; se não, é bloqueio)
+                try
+                {
+                    var alive = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }).GetTask().Wait(TimeSpan.FromSeconds(1));
+                    DebugLog.Write($"[ENCERRAMENTO] Thread da tela respondeu ao teste: {(alive ? "sim" : "não (bloqueada)")}.");
+                }
+                catch (Exception ex) { DebugLog.Swallowed(ex); }
                 // o próprio travamento pode estar no driver: no máximo 2 s para desmascarar o controle
                 var unmask = System.Threading.Tasks.Task.Run(() => { try { hidHide.DeactivateForShutdown(); } catch (Exception ex) { DebugLog.Swallowed(ex); } });
                 unmask.Wait(TimeSpan.FromSeconds(2));
