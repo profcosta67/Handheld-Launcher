@@ -532,6 +532,17 @@ internal static class ArtworkMisses
         return _known.Keys.ToList();
     }
 
+    /// <summary>Esquece as faltas anotadas (ex.: a chave do SteamGridDB mudou).</summary>
+    public static void Clear()
+    {
+        try
+        {
+            _known = new();
+            if (System.IO.File.Exists(FilePath)) System.IO.File.Delete(FilePath);
+        }
+        catch (Exception swallowedEx) { HandheldLauncher.App.Diagnostics.DebugLog.Swallowed(swallowedEx); }
+    }
+
     public static void Save(IEnumerable<string> failed)
     {
         try

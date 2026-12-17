@@ -901,7 +901,9 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public void SaveTo(AppSettings settings)
     {
-        settings.SteamGridDbApiKey = string.IsNullOrWhiteSpace(SteamGridDbApiKey) ? null : SteamGridDbApiKey.Trim();
+        var newSgdbKey = string.IsNullOrWhiteSpace(SteamGridDbApiKey) ? null : SteamGridDbApiKey.Trim();
+        if (!string.Equals(settings.SteamGridDbApiKey, newSgdbKey, StringComparison.Ordinal)) ArtworkMisses.Clear();   // chave nova: tenta tudo de novo
+        settings.SteamGridDbApiKey = newSgdbKey;
         settings.SteamWebApiKey = string.IsNullOrWhiteSpace(SteamWebApiKey) ? null : SteamWebApiKey.Trim();
         settings.RawgApiKey = string.IsNullOrWhiteSpace(RawgApiKey) ? string.Empty : RawgApiKey.Trim();
         settings.IgdbClientId = IgdbClientId;

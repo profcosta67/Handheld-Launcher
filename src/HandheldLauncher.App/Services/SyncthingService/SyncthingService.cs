@@ -147,27 +147,41 @@ public sealed class SyncthingService : IDisposable
         DebugLog.Write($"[Syncthing] {line.Trim()}");
     }
 
+    // Processos adotados (o "monitor" do syncthing serve e o filho dele têm o mesmo nome). Parados juntos no Stop.
+    private readonly System.Collections.Generic.List<Process> _adopted = new();
+
     private bool TryAdoptOrphan()
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(_syncthingPath)) return false;
         try
         {
-            var ours = Path.GetFullPath(_syncthingPath);
+            // Só o Syncthing que vem NA PASTA do launcher (Tools\syncthing.exe) é "nosso". Um Syncthing do
+            // usuário (PATH, instalação padrão, SyncTrayzor...) nunca é adotado nem encerrado por nós.
+            var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "Tools", "syncthing.exe"));
+            if (!string.Equals(Path.GetFullPath(_syncthingPath), bundled, StringComparison.OrdinalIgnoreCase)) return false;
+
             foreach (var p in Process.GetProcessesByName("syncthing"))
             {
+                var keep = false;
                 try
                 {
                     var path = p.MainModule?.FileName;
-                    if (path is not null && string.Equals(Path.GetFullPath(path), ours, StringComparison.OrdinalIgnoreCase) && !p.HasExited)
+                    if (path is not null && !p.HasExited
+                        && string.Equals(Path.GetFullPath(path), bundled, StringComparison.OrdinalIgnoreCase))
                     {
-                        _syncthingProcess = p;
                         ChildProcessJob.TryAdd(p);
-                        DebugLog.Write($"[Syncthing] Processo da sessão anterior ainda rodando (pid {p.Id}) — adotado em vez de iniciar outro.");
-                        return true;
+                        _adopted.Add(p);
+                        keep = true;
                     }
                 }
-                catch (Exception ex) { DebugLog.Swallowed(ex); p.Dispose(); }
+                catch (Exception ex) { DebugLog.Swallowed(ex); }
+                finally { if (!keep) p.Dispose(); }
             }
+
+            if (_adopted.Count == 0) return false;
+            _syncthingProcess = _adopted[0];
+            DebugLog.Write($"[Syncthing] {_adopted.Count} processo(s) da sessão anterior ainda rodando — adotados em vez de iniciar outro.");
+            return true;
         }
         catch (Exception ex) { DebugLog.Swallowed(ex); }
         return false;
@@ -178,6 +192,12 @@ public sealed class SyncthingService : IDisposable
         if (_syncthingProcess == null) return;
         try
         {
+            foreach (var other in _adopted)
+            {
+                try { if (!other.HasExited) other.Kill(entireProcessTree: true); }
+                catch (Exception ex) { DebugLog.Swallowed(ex); }
+            }
+            _adopted.Clear();
             if (!_syncthingProcess.HasExited)
             {
                 _syncthingProcess.Kill(entireProcessTree: true);

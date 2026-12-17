@@ -98,6 +98,10 @@ public sealed class SteamGridDbClient : ISteamGridDbClient, IDisposable
     {
         if (!HasApiKey) return null;
         var gameId = await SearchGameId(title, ct);
+        // Erro temporário (limite, chave, servidor): sobe como exceção para quem baixa capas NÃO anotar
+        // o jogo como "sem capa no SteamGridDB" por 3 dias. Os laços de download já tratam exceção por jogo.
+        if (gameId is null && _lastSearchTransient)
+            throw new HttpRequestException("SteamGridDB indisponível ou recusou o pedido (limite, chave ou servidor).");
         if (gameId is null) return null;
         return (await FetchGridCandidates(
             $"{BaseUrl}/{category}/game/{gameId}?types=static{extraQuery}", ct, wideOnly)).FirstOrDefault();
@@ -205,15 +209,23 @@ public sealed class SteamGridDbClient : ISteamGridDbClient, IDisposable
     private static readonly TimeSpan SearchHitTtl = TimeSpan.FromHours(1);
     private static readonly TimeSpan SearchMissTtl = TimeSpan.FromMinutes(2);
 
+    // Última busca terminou por erro do servidor/limite/chave (401, 403, 429, 5xx) e não por "sem resultado".
+    // Campo simples: as buscas de capa rodam em fila (uma por vez).
+    private volatile bool _lastSearchTransient;
+
     private async Task<int?> SearchGameId(string title, CancellationToken ct)
     {
         var key = title.Trim();
         if (_searchCache.TryGetValue(key, out var cached)
             && DateTime.UtcNow - cached.At < (cached.Id is null ? SearchMissTtl : SearchHitTtl))
+        {
+            _lastSearchTransient = false;
             return cached.Id;
+        }
 
+        _lastSearchTransient = false;
         var id = await SearchGameIdUncached(title, ct);
-        _searchCache[key] = (id, DateTime.UtcNow);
+        if (!_lastSearchTransient) _searchCache[key] = (id, DateTime.UtcNow);   // falha temporária não vira "não achado"
         return id;
     }
 
@@ -299,7 +311,9 @@ internal static string? PlainVariant(string title)
         using var response = await _http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode)
         {
-            Write($"[SGDB] Busca '{normalizedTitle}' falhou: HTTP {(int)response.StatusCode}.");
+            var code = (int)response.StatusCode;
+            if (code is 401 or 403 or 429 or >= 500) _lastSearchTransient = true;
+            Write($"[SGDB] Busca '{normalizedTitle}' falhou: HTTP {code}.");
             return null;
         }
 
