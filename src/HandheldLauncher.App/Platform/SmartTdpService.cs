@@ -85,6 +85,8 @@ internal sealed class SmartTdpService : IDisposable
         public bool Applied;
         public bool Suspended;
         public int SavedWatts;
+        public SmartTdpLearning Learning = null!; // o que pode ser gravado (cena leve não vira "o jogo precisa de 9 W")
+        public int LearnBlockedWatts;             // já avisado no log
         public int Failures;
         public bool LoggedNoFrames;
         public bool Away;
@@ -234,6 +236,7 @@ internal sealed class SmartTdpService : IDisposable
                 UserFan = _settings.FanMode ?? "",
                 FanTouches = GameSessionInfo.FanTouches,
                 SavedWatts = learned?.Watts ?? 0,
+                Learning = new SmartTdpLearning(target, learned?.Watts),
             };
             var origin = learned is not null ? "aprendido antes" : resumed is not null ? "retomado desta sessão de jogo"
                 : fromDiary is { } d && d > Math.Max(userWatts, StartFloorWatts) ? "do diário de sessões, conferindo" : "ponto de partida, aprendendo";
@@ -258,6 +261,8 @@ internal sealed class SmartTdpService : IDisposable
             s.StartLearned = false;
             s.StartResumed = false;
             s.SavedWatts = 0;
+            s.Learning = new SmartTdpLearning(s.TargetFps, null);
+            s.LearnBlockedWatts = 0;
             s.RecentCount = 0;
             if (s.Controller is not null)
             {
@@ -290,6 +295,8 @@ internal sealed class SmartTdpService : IDisposable
             s.StartLearned = learnedForTarget is not null;
             s.StartResumed = false;
             s.SavedWatts = learnedForTarget?.Watts ?? 0; // o que havia antes valia para a meta antiga
+            s.Learning = new SmartTdpLearning(sessionTarget, learnedForTarget?.Watts);
+            s.LearnBlockedWatts = 0;
             s.MidGame = true; // o jogo já está rodando: espera curta
             s.RecentCount = 0;
             if (s.Controller is not null)
@@ -423,6 +430,7 @@ internal sealed class SmartTdpService : IDisposable
         }
 
         var before = s.Controller.Watts;
+        s.Learning.Note(before, fps);
         var change = s.Controller.OnSample(fps, elapsed);
         if (change != SmartTdpChange.None)
         {
@@ -466,9 +474,15 @@ internal sealed class SmartTdpService : IDisposable
         }
 
         if (s.Controller.IsSettled && s.Controller.MetRealTarget && !s.Controller.TargetUnreachable
-            && s.SavedWatts != s.Controller.Watts)
+            && s.Learning.ValueToStore(s.Controller.Watts) is null && s.LearnBlockedWatts != s.Controller.Watts)
         {
-            s.SavedWatts = s.Controller.Watts;
+            s.LearnBlockedWatts = s.Controller.Watts;
+            DebugLog.Write($"[TDP-AUTO] {s.Controller.Watts} W seguram {s.TargetFps} FPS agora, mas não viram aprendizado: nesta sessão já faltou FPS com mais potência (cena leve).");
+        }
+        else if (s.Controller.IsSettled && s.Controller.MetRealTarget && !s.Controller.TargetUnreachable
+            && s.Learning.ValueToStore(s.Controller.Watts) is { } toStore && s.SavedWatts != toStore)
+        {
+            s.SavedWatts = toStore;
             _store.Set(s.GameId, s.Title, s.SavedWatts, s.TargetFps);
             DebugLog.Write($"[TDP-AUTO] Aprendido: '{s.Title}' fica bem com {s.SavedWatts} W a {s.TargetFps} FPS.");
         }

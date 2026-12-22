@@ -35,7 +35,7 @@ public sealed class SmartTdpStore
 
     // Um valor por jogo e por meta ("id@60"): trocar a meta no Quick Settings não apaga o
     // que foi aprendido para a outra. Arquivos antigos (chave só com o id) continuam lidos.
-    public const int CurrentRev = 3;
+    public const int CurrentRev = 4; // 4 (22/12): a regra 3 gravava cena leve (Pokémon Z-A: 9 W)
 
     private static string KeyFor(string gameId, int targetFps) => $"{gameId}@{targetFps}";
 
