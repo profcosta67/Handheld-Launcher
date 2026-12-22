@@ -310,6 +310,7 @@ public partial class App : Application
 
             desktop.MainWindow = mainWindow;
             HandheldLauncher.App.Diagnostics.StartupHangWatch.Start();
+            mainWindow.Closed += (_, _) => HandheldLauncher.App.Diagnostics.StartupHangWatch.Stop();
 
             // v0.25.2: a paleta Cartoon pode vir do tema (16 escura / 17 clara) ou
             // do layout (3) — o layout força a paleta em ApplyAppearance, mas a

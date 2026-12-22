@@ -62,6 +62,16 @@ public sealed class SmartTdpStore
         }
     }
 
+    /// <summary>Apaga só o valor desta meta. Não é um "resetar" do usuário: o diário continua valendo.</summary>
+    public void Remove(string gameId, int targetFps)
+    {
+        lock (_gate)
+        {
+            var all = Load();
+            if (all.Remove(KeyFor(gameId, targetFps))) Persist(all);
+        }
+    }
+
     /// <summary>
     /// Esquece o que foi aprendido: de um jogo (todas as metas) ou, com gameId nulo, de
     /// todos. Devolve quantos valores foram apagados.
